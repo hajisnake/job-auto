@@ -23,6 +23,8 @@ Endpoint:
   GET  /api/config              -> konfigurasi UI (URL noVNC)
   GET  /api/shopee/info         -> antrian + jadwal 24 slot post + posting-an Shopee (state file)
   GET  /api/prsocial/history    -> pekerjaan PR.Social yang sudah dikerjakan (run panel + log timer)
+  GET  /api/browser/tabs        -> daftar tab browser CDP (vo-agent-browser)
+  POST /api/browser/open        -> buka URL di browser CDP (body: {url})
   GET  /v1/models               -> OpenAI-compatible (butuh API key)
   POST /v1/chat/completions     -> proxy ke Ollama + pencatatan/pembatasan token
   WS   /ws/terminal             -> terminal bash di browser (butuh sesi admin)
@@ -110,6 +112,7 @@ SHOPEE_JADWAL_PATH = Path(
     os.getenv("SHOPEE_JADWAL_FILE") or "/home/vo/star-office-ui/jadwal_shopee.txt"
 )
 VNC_URL = os.getenv("VNC_URL") or "https://browser.denrin.net/vnc.html"
+CDP_URL = os.getenv("CDP_URL") or "http://127.0.0.1:9228"  # browser vo-agent-browser
 SHOPEE_SLOTS = [f"{h:02d}:30" for h in range(24)]  # 24 slot post tiap jam :30 WIB
 
 # Registry eksekusi per jobdesk. Path script bisa dioverride per job lewat env
@@ -1712,6 +1715,44 @@ async def prsocial_history(request: Request) -> JSONResponse:
 
 
 # --------------------------------------------------------------------------
+# Browser CDP (vo-agent-browser) — buka tab & daftar tab
+# --------------------------------------------------------------------------
+_URL_OK_RE = re.compile(r"^https?://", re.I)
+
+
+async def browser_tabs(request: Request) -> JSONResponse:
+    require_auth(request)
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            r = await c.get(f"{CDP_URL}/json/list")
+        data = r.json()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Browser CDP tidak terjangkau di {CDP_URL}: {e}")
+    tabs = [
+        {"id": t.get("id"), "title": t.get("title", ""), "url": t.get("url", ""), "type": t.get("type", "")}
+        for t in data if isinstance(t, dict)
+    ]
+    return JSONResponse({"cdp_url": CDP_URL, "tabs": tabs})
+
+
+async def browser_open(request: Request) -> JSONResponse:
+    require_auth(request)
+    body = await read_json(request)
+    url = str(body.get("url") or "").strip()
+    if not _URL_OK_RE.match(url):
+        raise HTTPException(status_code=400, detail="url wajib diawali http:// atau https://")
+    try:
+        async with httpx.AsyncClient(timeout=8) as c:
+            r = await c.put(f"{CDP_URL}/json/new", params={"url": url})
+            if r.status_code in (404, 405):  # Chrome lama memakai GET
+                r = await c.get(f"{CDP_URL}/json/new", params={"url": url})
+        data = r.json()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Browser CDP tidak terjangkau di {CDP_URL}: {e}")
+    return JSONResponse({"ok": True, "tab": {"id": data.get("id"), "url": data.get("url", url)}})
+
+
+# --------------------------------------------------------------------------
 # Aplikasi
 # --------------------------------------------------------------------------
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
@@ -1743,6 +1784,8 @@ app = Starlette(
         Route("/api/config", get_config),
         Route("/api/shopee/info", shopee_info),
         Route("/api/prsocial/history", prsocial_history),
+        Route("/api/browser/tabs", browser_tabs),
+        Route("/api/browser/open", browser_open, methods=["POST"]),
         Route("/v1/models", v1_models),
         Route("/v1/chat/completions", v1_chat, methods=["POST"]),
         WebSocketRoute("/ws/terminal", ws_terminal),
