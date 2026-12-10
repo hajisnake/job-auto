@@ -5,6 +5,7 @@ Target RAM: ~35-40 MB dengan uvicorn single worker.
 Endpoint:
   GET  /                        -> halaman panel (login + SPA)
   POST /api/login|/api/logout   -> sesi admin (cookie httponly)
+  POST /api/password            -> ganti password admin (validasi password lama, simpan ke .env)
   GET  /api/overview            -> CPU/RAM/Disk/Swap + status layanan + statistik token
   GET|POST /api/keys            -> daftar / buat API key (kuota token)
   POST /api/keys/{id}/reset     -> reset pemakaian kuota
@@ -85,6 +86,21 @@ _load_env()
 
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "admin123")
+
+
+def _save_env_value(key: str, value: str) -> None:
+    """Tulis/perbarui KEY=VALUE di .env tanpa mengubah baris lain."""
+    lines = ENV_PATH.read_text().splitlines() if ENV_PATH.exists() else []
+    out, found = [], False
+    for l in lines:
+        if l.split("=", 1)[0].strip() == key:
+            out.append(f"{key}={value}")
+            found = True
+        else:
+            out.append(l)
+    if not found:
+        out.append(f"{key}={value}")
+    ENV_PATH.write_text("\n".join(out) + "\n")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_UNIT = os.getenv("OLLAMA_UNIT", "ollama")
 ZEROCLAW_UNIT = os.getenv("ZEROCLAW_UNIT", "zeroclaw")
@@ -610,6 +626,29 @@ async def login(request: Request) -> JSONResponse:
         max_age=SESSION_TTL,
     )
     return res
+
+
+async def change_password(request: Request) -> JSONResponse:
+    """Ganti password admin — divalidasi password lama, disimpan ke .env."""
+    global ADMIN_PASS
+    require_auth(request)
+    body = await read_json(request)
+    current = body.get("current") or ""
+    new = body.get("new") or ""
+    confirm = body.get("confirm") or ""
+    if not isinstance(current, str) or not current:
+        raise HTTPException(status_code=400, detail="Password lama wajib diisi")
+    if not isinstance(new, str) or len(new) < 6:
+        raise HTTPException(status_code=400, detail="Password baru minimal 6 karakter")
+    if new != confirm:
+        raise HTTPException(status_code=400, detail="Konfirmasi password baru tidak sama")
+    if not secrets.compare_digest(current, ADMIN_PASS):
+        raise HTTPException(status_code=401, detail="Password lama salah")
+    if secrets.compare_digest(new, ADMIN_PASS):
+        raise HTTPException(status_code=400, detail="Password baru tidak boleh sama dengan password lama")
+    ADMIN_PASS = new
+    _save_env_value("ADMIN_PASS", new)
+    return JSONResponse({"ok": True, "note": "Password diganti — tersimpan di .env, berlaku seketika"})
 
 
 async def logout(request: Request) -> JSONResponse:
@@ -1765,6 +1804,7 @@ app = Starlette(
         Route("/", index),
         Route("/api/login", login, methods=["POST"]),
         Route("/api/logout", logout, methods=["POST"]),
+        Route("/api/password", change_password, methods=["POST"]),
         Route("/api/overview", overview),
         Route("/api/keys", list_keys, methods=["GET"]),
         Route("/api/keys", create_key, methods=["POST"]),

@@ -122,6 +122,11 @@ body.vnc-on{overflow:hidden}
 ol.steps{margin:12px 0 0 20px;padding:0}
 ol.steps li{margin-bottom:12px;font-size:13px;line-height:1.55}
 ol.steps li:last-child{margin-bottom:0}
+/* ---- Ganti password ---- */
+.topbar-actions{display:flex;gap:8px;align-items:center}
+.pw-modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:60}
+.pw-box{background:#fff;border-radius:12px;padding:24px;width:360px;max-width:92vw;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px rgba(15,23,42,.25)}
+.pw-box h3{margin:0 0 4px;font-size:16px}
 </style>
 </head>
 <body>
@@ -150,7 +155,26 @@ ol.steps li:last-child{margin-bottom:0}
       <div class="tab" data-tab="models">Models &amp; Tokens</div>
       <div class="tab" data-tab="api">API &amp; Limits</div>
     </div>
-    <button id="logout-btn" class="btn sec">Logout</button>
+    <div class="topbar-actions">
+      <button id="pw-btn" class="btn sec">🔑 Ganti Password</button>
+      <button id="logout-btn" class="btn sec">Logout</button>
+    </div>
+  </div>
+
+  <!-- Modal ganti password -->
+  <div id="pw-modal" class="pw-modal hidden">
+    <div class="pw-box">
+      <h3>🔑 Ganti Password Admin</h3>
+      <input id="pw-old" type="password" placeholder="Password lama" autocomplete="current-password">
+      <input id="pw-new" type="password" placeholder="Password baru (min 6 karakter)" autocomplete="new-password">
+      <input id="pw-confirm" type="password" placeholder="Konfirmasi password baru" autocomplete="new-password">
+      <div class="form-row">
+        <button id="pw-save" class="btn">💾 Simpan</button>
+        <button id="pw-cancel" class="btn sec">Batal</button>
+      </div>
+      <p id="pw-err" class="lerr"></p>
+      <p class="muted" style="margin:0;font-size:11.5px">Password disimpan ke <code>.env</code> dan langsung berlaku — sesi login lain tetap aktif.</p>
+    </div>
   </div>
 
   <div class="wrap">
@@ -1075,6 +1099,46 @@ $('vnc-reload').addEventListener('click', () => {
 
 window.addEventListener('resize', () => {
   if (!$('tab-vnc').classList.contains('hidden')) fitVnc();
+});
+
+// ---------------------------------------------------------------- Ganti password
+$('pw-btn').addEventListener('click', () => {
+  $('pw-old').value = ''; $('pw-new').value = ''; $('pw-confirm').value = '';
+  $('pw-err').textContent = '';
+  $('pw-modal').classList.remove('hidden');
+  $('pw-old').focus();
+});
+$('pw-cancel').addEventListener('click', () => $('pw-modal').classList.add('hidden'));
+$('pw-modal').addEventListener('click', e => {
+  if (e.target === $('pw-modal')) $('pw-modal').classList.add('hidden');
+});
+$('pw-save').addEventListener('click', async () => {
+  const current = $('pw-old').value, newp = $('pw-new').value, confirm = $('pw-confirm').value;
+  const err = $('pw-err');
+  err.textContent = '';
+  if (!current) { err.textContent = 'Password lama wajib diisi'; return; }
+  if (newp.length < 6) { err.textContent = 'Password baru minimal 6 karakter'; return; }
+  if (newp !== confirm) { err.textContent = 'Konfirmasi password baru tidak sama'; return; }
+  $('pw-save').disabled = true;
+  try {
+    const r = await fetch('/api/password', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({current, new: newp, confirm}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      $('pw-modal').classList.add('hidden');
+      toast('Password berhasil diganti');
+    } else if (r.status === 401) {
+      showLogin();
+    } else {
+      err.textContent = d.detail || 'Gagal mengganti password';
+    }
+  } catch {
+    err.textContent = 'Gagal terhubung ke panel';
+  } finally {
+    $('pw-save').disabled = false;
+  }
 });
 
 // ---------------------------------------------------------------- Tabs

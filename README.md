@@ -142,6 +142,7 @@ GET  /api/shopee/info           antrian + jadwal 24 slot + posting-an Shopee
 GET  /api/prsocial/history      pekerjaan PR.Social yang sudah dikerjakan
 GET  /api/browser/tabs          daftar tab browser CDP (vo-agent-browser)
 POST /api/browser/open          buka URL di browser CDP (body: {url})
+POST /api/password              ganti password admin (body: {current, new, confirm})
 ```
 
 ## Cara jalan
