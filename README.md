@@ -68,7 +68,28 @@ tanggal seperti `{"2026-12-10": [...]}`), item berupa string URL atau object
 
 ### Menu **PR.Social** — daftar pekerjaan yang sudah dikerjakan
 
-Riwayat follow Instagram dari dua sumber, digabung dan diurutkan terbaru:
+**Panduan Follow** (alur resmi, juga dipakai script otomatisnya):
+
+1. Buka `https://pr.social/tasks?net=instagram` — pilih yang **“follow on Instagram”**
+2. Klik tombol **Start**
+3. Klik tombol **panah** di bawah *“Open profile and follow it”* — atau buka
+   alamat profil Instagram dari kolomnya (ada input + tombol **Buka profil di
+   Browser CDP**)
+4. Di tab baru profil Instagram, klik **Follow**
+5. Kembali ke tab **pr.social**, klik **Check my follow**
+6. Klik **Next task** — ulangi untuk task berikutnya
+
+**Kasus khusus** — jika muncul *“you have another task in progress”*:
+klik tombol **open the task** → lakukan langkah 3–4 (panah / buka alamat
+profil Instagram, pastikan **Follow**) → kembali ke tab pr.social → klik
+**Check my follow**. (tanpa Start / Next task — task lama dilanjutkan)
+
+Setiap langkah bisa dibantu tombol **Buka di Browser CDP** (membuka URL di
+browser `vo-agent-browser` lewat CDP, env `CDP_URL`) plus daftar tab yang
+sedang terbuka.
+
+**Riwayat pekerjaan** — follow Instagram dari dua sumber, digabung dan
+diurutkan terbaru:
 
 - **Run panel** — eksekusi `pr_social_follows.js` lewat menu Jobs (tabel `job_runs`)
 - **Timer harian** — log `journalctl` service `pr-social-follows-{morning,afternoon,night}`
@@ -79,9 +100,28 @@ per pekerjaan. Jumlah follow diparse dari teks output (`<N> akun`).
 
 ### Menu **Browser (noVNC)** — viewer browser automation
 
-Menampilkan `https://browser.denrin.net/vnc.html` dalam iframe (override env
-`VNC_URL`), plus tombol **Buka di tab baru** bila situs menolak di-embed.
-Untuk login Facebook/Shopee/Refika/pr.social di browser CDP (`vo-agent-browser`).
+Menampilkan `https://browser.denrin.net/vnc.html` dalam iframe **full halaman
+ke bawah, pas di viewport tanpa scrollbar** (tinggi iframe dihitung otomatis
+dan menyesuaikan saat resize; override env `VNC_URL`), plus tombol
+**Buka di tab baru** bila situs menolak di-embed. Untuk login
+Facebook/Shopee/Refika/pr.social di browser CDP (`vo-agent-browser`).
+
+## Script otomasi: `scripts/pr_social_follows.js`
+
+Versi script follow pr.social yang mengikuti alur panduan di atas (Playwright
+via CDP, default `http://127.0.0.1:9228`, override env `CDP_ENDPOINT`):
+
+```bash
+node scripts/pr_social_follows.js 20   # 20 akun (pagi 01:00)
+node scripts/pr_social_follows.js 15   # 15 akun (siang 12:00 / malam 22:00)
+```
+
+- Argumen `<count>` = jumlah akun yang di-follow (default 1, maks 100)
+- Laporan Telegram (hanya jika follow > 0): format
+  `pekerjaan saya Oyen selesai, tugas pr.social follow <N> akun (<N> merupakan jumlah yg di follow)`
+- Untuk mengganti script lama di server:
+  `cp /home/vo/star-office-ui/scripts/pr_social_follows.js /tmp/pr_social_follows.js.bak`
+  lalu salin file baru ini ke `/home/vo/star-office-ui/scripts/`
 
 ## API job
 
@@ -100,6 +140,9 @@ GET  /api/jobfile/download      unduh myjob.txt
 GET  /api/config                konfigurasi UI (URL noVNC)
 GET  /api/shopee/info           antrian + jadwal 24 slot + posting-an Shopee
 GET  /api/prsocial/history      pekerjaan PR.Social yang sudah dikerjakan
+GET  /api/browser/tabs          daftar tab browser CDP (vo-agent-browser)
+POST /api/browser/open          buka URL di browser CDP (body: {url})
+POST /api/password              ganti password admin (body: {current, new, confirm})
 ```
 
 ## Cara jalan
@@ -165,5 +208,8 @@ python3 app.py
   `SHOPEE_JADWAL_FILE` (default `/home/vo/star-office-ui/jadwal_shopee.txt`)
 - Menu Browser menampilkan `VNC_URL` (default `https://browser.denrin.net/vnc.html`) —
   pastikan container `vo-agent-browser` + tunnel `cloudflared` jalan
+- Tombol **Buka di Browser CDP** & daftar tab memakai `CDP_URL`
+  (default `http://127.0.0.1:9228`) — pastikan CDP endpoint container
+  `vo-agent-browser` aktif
 - Menu Jobs (run/stop/service/log) butuh panel dijalankan dari sesi systemd user
   yang sama dengan timer job (`systemctl --user`)

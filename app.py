@@ -5,6 +5,7 @@ Target RAM: ~35-40 MB dengan uvicorn single worker.
 Endpoint:
   GET  /                        -> halaman panel (login + SPA)
   POST /api/login|/api/logout   -> sesi admin (cookie httponly)
+  POST /api/password            -> ganti password admin (validasi password lama, simpan ke .env)
   GET  /api/overview            -> CPU/RAM/Disk/Swap + status layanan + statistik token
   GET|POST /api/keys            -> daftar / buat API key (kuota token)
   POST /api/keys/{id}/reset     -> reset pemakaian kuota
@@ -23,6 +24,8 @@ Endpoint:
   GET  /api/config              -> konfigurasi UI (URL noVNC)
   GET  /api/shopee/info         -> antrian + jadwal 24 slot post + posting-an Shopee (state file)
   GET  /api/prsocial/history    -> pekerjaan PR.Social yang sudah dikerjakan (run panel + log timer)
+  GET  /api/browser/tabs        -> daftar tab browser CDP (vo-agent-browser)
+  POST /api/browser/open        -> buka URL di browser CDP (body: {url})
   GET  /v1/models               -> OpenAI-compatible (butuh API key)
   POST /v1/chat/completions     -> proxy ke Ollama + pencatatan/pembatasan token
   WS   /ws/terminal             -> terminal bash di browser (butuh sesi admin)
@@ -83,6 +86,21 @@ _load_env()
 
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "admin123")
+
+
+def _save_env_value(key: str, value: str) -> None:
+    """Tulis/perbarui KEY=VALUE di .env tanpa mengubah baris lain."""
+    lines = ENV_PATH.read_text().splitlines() if ENV_PATH.exists() else []
+    out, found = [], False
+    for l in lines:
+        if l.split("=", 1)[0].strip() == key:
+            out.append(f"{key}={value}")
+            found = True
+        else:
+            out.append(l)
+    if not found:
+        out.append(f"{key}={value}")
+    ENV_PATH.write_text("\n".join(out) + "\n")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_UNIT = os.getenv("OLLAMA_UNIT", "ollama")
 ZEROCLAW_UNIT = os.getenv("ZEROCLAW_UNIT", "zeroclaw")
@@ -110,6 +128,7 @@ SHOPEE_JADWAL_PATH = Path(
     os.getenv("SHOPEE_JADWAL_FILE") or "/home/vo/star-office-ui/jadwal_shopee.txt"
 )
 VNC_URL = os.getenv("VNC_URL") or "https://browser.denrin.net/vnc.html"
+CDP_URL = os.getenv("CDP_URL") or "http://127.0.0.1:9228"  # browser vo-agent-browser
 SHOPEE_SLOTS = [f"{h:02d}:30" for h in range(24)]  # 24 slot post tiap jam :30 WIB
 
 # Registry eksekusi per jobdesk. Path script bisa dioverride per job lewat env
@@ -607,6 +626,29 @@ async def login(request: Request) -> JSONResponse:
         max_age=SESSION_TTL,
     )
     return res
+
+
+async def change_password(request: Request) -> JSONResponse:
+    """Ganti password admin — divalidasi password lama, disimpan ke .env."""
+    global ADMIN_PASS
+    require_auth(request)
+    body = await read_json(request)
+    current = body.get("current") or ""
+    new = body.get("new") or ""
+    confirm = body.get("confirm") or ""
+    if not isinstance(current, str) or not current:
+        raise HTTPException(status_code=400, detail="Password lama wajib diisi")
+    if not isinstance(new, str) or len(new) < 6:
+        raise HTTPException(status_code=400, detail="Password baru minimal 6 karakter")
+    if new != confirm:
+        raise HTTPException(status_code=400, detail="Konfirmasi password baru tidak sama")
+    if not secrets.compare_digest(current, ADMIN_PASS):
+        raise HTTPException(status_code=401, detail="Password lama salah")
+    if secrets.compare_digest(new, ADMIN_PASS):
+        raise HTTPException(status_code=400, detail="Password baru tidak boleh sama dengan password lama")
+    ADMIN_PASS = new
+    _save_env_value("ADMIN_PASS", new)
+    return JSONResponse({"ok": True, "note": "Password diganti — tersimpan di .env, berlaku seketika"})
 
 
 async def logout(request: Request) -> JSONResponse:
@@ -1712,6 +1754,44 @@ async def prsocial_history(request: Request) -> JSONResponse:
 
 
 # --------------------------------------------------------------------------
+# Browser CDP (vo-agent-browser) — buka tab & daftar tab
+# --------------------------------------------------------------------------
+_URL_OK_RE = re.compile(r"^https?://", re.I)
+
+
+async def browser_tabs(request: Request) -> JSONResponse:
+    require_auth(request)
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            r = await c.get(f"{CDP_URL}/json/list")
+        data = r.json()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Browser CDP tidak terjangkau di {CDP_URL}: {e}")
+    tabs = [
+        {"id": t.get("id"), "title": t.get("title", ""), "url": t.get("url", ""), "type": t.get("type", "")}
+        for t in data if isinstance(t, dict)
+    ]
+    return JSONResponse({"cdp_url": CDP_URL, "tabs": tabs})
+
+
+async def browser_open(request: Request) -> JSONResponse:
+    require_auth(request)
+    body = await read_json(request)
+    url = str(body.get("url") or "").strip()
+    if not _URL_OK_RE.match(url):
+        raise HTTPException(status_code=400, detail="url wajib diawali http:// atau https://")
+    try:
+        async with httpx.AsyncClient(timeout=8) as c:
+            r = await c.put(f"{CDP_URL}/json/new", params={"url": url})
+            if r.status_code in (404, 405):  # Chrome lama memakai GET
+                r = await c.get(f"{CDP_URL}/json/new", params={"url": url})
+        data = r.json()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Browser CDP tidak terjangkau di {CDP_URL}: {e}")
+    return JSONResponse({"ok": True, "tab": {"id": data.get("id"), "url": data.get("url", url)}})
+
+
+# --------------------------------------------------------------------------
 # Aplikasi
 # --------------------------------------------------------------------------
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
@@ -1724,6 +1804,7 @@ app = Starlette(
         Route("/", index),
         Route("/api/login", login, methods=["POST"]),
         Route("/api/logout", logout, methods=["POST"]),
+        Route("/api/password", change_password, methods=["POST"]),
         Route("/api/overview", overview),
         Route("/api/keys", list_keys, methods=["GET"]),
         Route("/api/keys", create_key, methods=["POST"]),
@@ -1743,6 +1824,8 @@ app = Starlette(
         Route("/api/config", get_config),
         Route("/api/shopee/info", shopee_info),
         Route("/api/prsocial/history", prsocial_history),
+        Route("/api/browser/tabs", browser_tabs),
+        Route("/api/browser/open", browser_open, methods=["POST"]),
         Route("/v1/models", v1_models),
         Route("/v1/chat/completions", v1_chat, methods=["POST"]),
         WebSocketRoute("/ws/terminal", ws_terminal),

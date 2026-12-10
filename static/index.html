@@ -113,7 +113,20 @@ select{padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13p
 .mini .n{font-size:24px;font-weight:700;color:#111827}
 .mini .t{font-size:12px;color:#6b7280;margin-top:2px}
 details summary{cursor:pointer;color:#2563eb;font-size:12.5px}
-#vnc-frame{width:100%;height:calc(100vh - 250px);min-height:420px;border:0;background:#0b1220;display:block}
+/* ---- VNC full-page tanpa scrollbar ---- */
+body.vnc-on{overflow:hidden}
+.vnc-box{border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#0b1220}
+#vnc-frame{width:100%;height:calc(100vh - 210px);min-height:300px;border:0;background:#0b1220;display:block}
+#tab-vnc .header{margin-bottom:10px}
+/* ---- Panduan langkah ---- */
+ol.steps{margin:12px 0 0 20px;padding:0}
+ol.steps li{margin-bottom:12px;font-size:13px;line-height:1.55}
+ol.steps li:last-child{margin-bottom:0}
+/* ---- Ganti password ---- */
+.topbar-actions{display:flex;gap:8px;align-items:center}
+.pw-modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:60}
+.pw-box{background:#fff;border-radius:12px;padding:24px;width:360px;max-width:92vw;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px rgba(15,23,42,.25)}
+.pw-box h3{margin:0 0 4px;font-size:16px}
 </style>
 </head>
 <body>
@@ -142,7 +155,26 @@ details summary{cursor:pointer;color:#2563eb;font-size:12.5px}
       <div class="tab" data-tab="models">Models &amp; Tokens</div>
       <div class="tab" data-tab="api">API &amp; Limits</div>
     </div>
-    <button id="logout-btn" class="btn sec">Logout</button>
+    <div class="topbar-actions">
+      <button id="pw-btn" class="btn sec">🔑 Ganti Password</button>
+      <button id="logout-btn" class="btn sec">Logout</button>
+    </div>
+  </div>
+
+  <!-- Modal ganti password -->
+  <div id="pw-modal" class="pw-modal hidden">
+    <div class="pw-box">
+      <h3>🔑 Ganti Password Admin</h3>
+      <input id="pw-old" type="password" placeholder="Password lama" autocomplete="current-password">
+      <input id="pw-new" type="password" placeholder="Password baru (min 6 karakter)" autocomplete="new-password">
+      <input id="pw-confirm" type="password" placeholder="Konfirmasi password baru" autocomplete="new-password">
+      <div class="form-row">
+        <button id="pw-save" class="btn">💾 Simpan</button>
+        <button id="pw-cancel" class="btn sec">Batal</button>
+      </div>
+      <p id="pw-err" class="lerr"></p>
+      <p class="muted" style="margin:0;font-size:11.5px">Password disimpan ke <code>.env</code> dan langsung berlaku — sesi login lain tetap aktif.</p>
+    </div>
   </div>
 
   <div class="wrap">
@@ -309,6 +341,48 @@ details summary{cursor:pointer;color:#2563eb;font-size:12.5px}
         <div class="mini"><div class="n" id="prs-gagal">0</div><div class="t">Gagal</div></div>
       </div>
 
+      <div class="card">
+        <h3>Panduan Follow — ikuti urutan ini</h3>
+        <div class="field-box" style="margin-top:12px">
+          <h4>Link tugas</h4>
+          <div class="form-row">
+            <code>https://pr.social/tasks?net=instagram</code>
+            <button class="btn sec" id="prs-copy">Salin link</button>
+            <button class="btn" id="prs-open-cdp">▶ Buka di Browser CDP</button>
+            <button class="btn sec" id="prs-open-tab">Buka di tab baru</button>
+          </div>
+        </div>
+        <ol class="steps">
+          <li>Buka halaman tugas, lalu <b>pilih yang “follow on Instagram”</b></li>
+          <li>Klik tombol <b>Start</b></li>
+          <li>Klik tombol <b>panah</b> di bawah <i>“Open profile and follow it”</i> — atau buka alamat profil Instagram yang ada di kolomnya:
+            <div class="form-row" style="margin-top:8px">
+              <input id="prs-ig-url" placeholder="https://www.instagram.com/username/" style="flex:1">
+              <button class="btn sec" id="prs-ig-open">Buka profil di Browser CDP</button>
+            </div>
+          </li>
+          <li>Di tab baru profil Instagram yang terbuka, klik tombol <b>Follow</b></li>
+          <li>Kembali ke tab <b>pr.social</b> yang tadi terbuka, klik tombol <b>Check my follow</b></li>
+          <li>Klik tombol <b>Next task</b> — ulangi dari langkah 1 untuk task berikutnya</li>
+        </ol>
+        <div class="field-box" style="margin-top:12px">
+          <h4>⚠️ Kasus khusus — “you have another task in progress”</h4>
+          <pre style="margin:0;font-size:12px;white-space:pre-wrap">Jika muncul pesan “you have another task in progress”:
+1. Klik tombol “open the task”
+2. Lakukan langkah 3–4: tombol panah di bawah “Open profile and follow it”
+   (atau buka alamat profil Instagram dari kolom) → pastikan di-Follow
+3. Kembali ke tab pr.social → klik “Check my follow”
+(Tanpa Start / Next task — task lama dilanjutkan sampai selesai)</pre>
+        </div>
+        <div class="field-box" style="margin-top:14px">
+          <h4>Tab Browser CDP terbuka <button class="btn sec" id="prs-tabs-refresh" style="margin-left:8px">↻</button></h4>
+          <div id="prs-tabs" style="font-size:12px">—</div>
+        </div>
+        <p class="muted" style="margin-top:10px">
+          Semua langkah dijalankan di browser <code>vo-agent-browser</code> — pantau lewat menu <b>Browser (noVNC)</b>.
+        </p>
+      </div>
+
       <div class="grid">
         <div class="card">
           <h3>Jadwal Timer Harian</h3>
@@ -337,21 +411,16 @@ details summary{cursor:pointer;color:#2563eb;font-size:12.5px}
       <div class="header">
         <div>
           <h1 class="title">Browser CDP (noVNC)</h1>
-          <div class="status">Viewer browser automation <code>vo-agent-browser</code> — <span id="vnc-note-url">https://browser.denrin.net/vnc.html</span></div>
+          <div class="status">Viewer <code>vo-agent-browser</code> — <span id="vnc-note-url">https://browser.denrin.net/vnc.html</span> · jika blank, situs menolak di-embed: pakai <b>Buka di tab baru</b></div>
         </div>
         <div class="form-row">
           <button id="vnc-reload" class="btn sec">↻ Muat ulang</button>
           <button id="vnc-open" class="btn">↗ Buka di tab baru</button>
         </div>
       </div>
-      <div class="card" style="padding:0;overflow:hidden">
+      <div class="vnc-box">
         <iframe id="vnc-frame" title="noVNC browser viewer" allow="clipboard-read; clipboard-write"></iframe>
       </div>
-      <p class="muted" style="margin-top:10px">
-        Jika area di atas kosong/blank, situs menolak di-embed (X-Frame-Options) —
-        gunakan tombol <b>Buka di tab baru</b>. Pastikan container Docker
-        <code>vo-agent-browser</code> dan tunnel <code>cloudflared</code> sedang berjalan.
-      </p>
     </div>
 
     <!-- ---------- File myjob.txt (editor) ---------- -->
@@ -950,6 +1019,55 @@ async function loadPrSocial() {
 }
 $('prs-refresh').addEventListener('click', loadPrSocial);
 
+// ---------------------------------------------------------------- Panduan PR.Social
+const PRS_LINK = 'https://pr.social/tasks?net=instagram';
+
+async function cdpOpen(url) {
+  try {
+    const r = await fetch('/api/browser/open', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { toast('Dibuka di Browser CDP'); loadPrTabs(); return true; }
+    toast(d.detail || 'Gagal membuka di Browser CDP');
+    return false;
+  } catch {
+    toast('Gagal terhubung ke panel');
+    return false;
+  }
+}
+
+async function loadPrTabs() {
+  const box = $('prs-tabs');
+  try {
+    const r = await fetch('/api/browser/tabs');
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { box.textContent = d.detail || 'Browser CDP tidak terjangkau'; return; }
+    const tabs = (d.tabs || []).filter(t => (t.type || 'page') === 'page');
+    box.innerHTML = tabs.length ? tabs.map(t => `
+      <div style="margin-bottom:8px">
+        <b>${esc(t.title || '(tanpa judul)')}</b><br>
+        <code style="font-size:11px;word-break:break-all">${esc(t.url || '')}</code>
+      </div>`).join('') : '(tidak ada tab terbuka)';
+  } catch {
+    box.textContent = 'Gagal memuat tab';
+  }
+}
+
+$('prs-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(PRS_LINK); toast('Link disalin'); }
+  catch { toast('Gagal menyalin'); }
+});
+$('prs-open-cdp').addEventListener('click', () => cdpOpen(PRS_LINK));
+$('prs-open-tab').addEventListener('click', () => window.open(PRS_LINK, '_blank', 'noopener'));
+$('prs-ig-open').addEventListener('click', () => {
+  const u = $('prs-ig-url').value.trim();
+  if (!/^https?:\/\//i.test(u)) { toast('Isi URL profil Instagram (https://...)'); return; }
+  cdpOpen(u);
+});
+$('prs-tabs-refresh').addEventListener('click', loadPrTabs);
+
 // ---------------------------------------------------------------- Browser (noVNC)
 let vncUrl = '';
 async function initVnc() {
@@ -967,9 +1085,60 @@ async function initVnc() {
     $('vnc-open').onclick = () => window.open(vncUrl, '_blank', 'noopener');
   }
 }
+
+function fitVnc() {
+  const frame = $('vnc-frame');
+  const top = frame.getBoundingClientRect().top;
+  frame.style.height = Math.max(280, window.innerHeight - top - 8) + 'px';
+}
+
 $('vnc-reload').addEventListener('click', () => {
   const frame = $('vnc-frame');
   if (frame.src) frame.src = frame.src;
+});
+
+window.addEventListener('resize', () => {
+  if (!$('tab-vnc').classList.contains('hidden')) fitVnc();
+});
+
+// ---------------------------------------------------------------- Ganti password
+$('pw-btn').addEventListener('click', () => {
+  $('pw-old').value = ''; $('pw-new').value = ''; $('pw-confirm').value = '';
+  $('pw-err').textContent = '';
+  $('pw-modal').classList.remove('hidden');
+  $('pw-old').focus();
+});
+$('pw-cancel').addEventListener('click', () => $('pw-modal').classList.add('hidden'));
+$('pw-modal').addEventListener('click', e => {
+  if (e.target === $('pw-modal')) $('pw-modal').classList.add('hidden');
+});
+$('pw-save').addEventListener('click', async () => {
+  const current = $('pw-old').value, newp = $('pw-new').value, confirm = $('pw-confirm').value;
+  const err = $('pw-err');
+  err.textContent = '';
+  if (!current) { err.textContent = 'Password lama wajib diisi'; return; }
+  if (newp.length < 6) { err.textContent = 'Password baru minimal 6 karakter'; return; }
+  if (newp !== confirm) { err.textContent = 'Konfirmasi password baru tidak sama'; return; }
+  $('pw-save').disabled = true;
+  try {
+    const r = await fetch('/api/password', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({current, new: newp, confirm}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      $('pw-modal').classList.add('hidden');
+      toast('Password berhasil diganti');
+    } else if (r.status === 401) {
+      showLogin();
+    } else {
+      err.textContent = d.detail || 'Gagal mengganti password';
+    }
+  } catch {
+    err.textContent = 'Gagal terhubung ke panel';
+  } finally {
+    $('pw-save').disabled = false;
+  }
 });
 
 // ---------------------------------------------------------------- Tabs
@@ -983,8 +1152,9 @@ function showTab(name) {
   if (name === 'jobs') { currentJob = null; $('job-detail-view').classList.add('hidden'); $('jobs-list-view').classList.remove('hidden'); stopJobPolling(); loadJobs(); }
   if (name === 'jobfile') loadJobfile();
   if (name === 'shopee') loadShopee();
-  if (name === 'prsocial') loadPrSocial();
-  if (name === 'vnc') initVnc();
+  if (name === 'prsocial') { loadPrSocial(); loadPrTabs(); }
+  if (name === 'vnc') { initVnc(); fitVnc(); }
+  document.body.classList.toggle('vnc-on', name === 'vnc');
 }
 document.querySelectorAll('.tab').forEach(t =>
   t.addEventListener('click', () => showTab(t.dataset.tab)));
