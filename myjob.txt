@@ -1,0 +1,175 @@
+
+KONFIGURASI UMUM (WAJIB)
+------------------------
+- Browser automation (CDP Playwright): container Docker `vo-agent-browser`
+- Viewer (noVNC): http://127.0.0.1:6908/vnc.html (atau https://browser.denrin.net bila tunnel aktif)
+- CDP endpoint: http://127.0.0.1:9228 (localhost saja)
+- Fungsi: tempat login Facebook/Shopee Affiliate/Refika admin/pr.social; semua script otomasi memakai CDP ini.
+- Telegram bot config (untuk laporan):
+- /home/vo/virtual-office-data/refika-telegram.json (mode 600)
+- Isi: bot_token, chat_id, bot_name (blogreportbot)
+- Runtime/state data:
+- /home/vo/virtual-office-data/ (kunci/state)
+
+------------------------------------------------------------
+JOBDESK 1: AUTO POST ARTIKEL REFIKA (HARIAN)
+------------------------------------------------------------
+Tujuan:
+- Ambil 1 buku Refika yang belum dipakai, buat draft artikel (AI), publish ke blog admin Refika, verifikasi, lalu kirim laporan Telegram.
+
+Jadwal (systemd user timer):
+- 06:00:00 WIB setiap hari (Persistent)
+- /home/vo/.config/systemd/user/daily-refika-post.timer
+- /home/vo/.config/systemd/user/daily-refika-post.service
+
+Tools / Script / File:
+- Orchestrator harian: /home/vo/star-office-ui/scripts/daily_refika_post.py
+(memanggil backend lokal untuk generate draft + menjalankan publish script)
+- Publish+verify+telegram: /home/vo/star-office-ui/scripts/publish_refika_article.js
+(Playwright via CDP, isi form admin Refika, submit, verifikasi, kirim Telegram; idempotent)
+- Verifikasi (read-only): /home/vo/vo-ollama-check/agent-browser-mcp/verify-refika-post.cjs
+- Backend Star Office (endpoint Refika/AI): /home/vo/star-office-ui/backend/app.py
+- Frontend Star Office UI: /home/vo/star-office-ui/frontend/index.html
+- Service Star Office UI: /home/vo/.config/systemd/user/star-office-ui.service
+(backend http://127.0.0.1:19000)
+- Draft terakhir: /home/vo/star-office-ui/refika-last-draft.json
+- State buku terpakai (anti-ulang): /home/vo/virtual-office-data/refika-used-books.json
+- API key Refika (read-only API): /home/vo/virtual-office-data/refika-blog-api.key (600)
+- Playwright dependency: /home/vo/vo-ollama-check/agent-browser-mcp/node_modules/playwright
+- OpenCode config (model): /home/vo/.config/opencode/opencode.jsonc
+
+Cara pakai (manual):
+1. Pastikan service jalan:
+- systemctl --user status star-office-ui.service
+- docker ps --filter name=vo-agent-browser
+2. Pastikan sudah login admin Refika di browser CDP:
+- buka https://browser.denrin.net lalu login https://toko.refika.co.id/admin/blog
+3. Test jalankan sekali:
+- /usr/bin/python3 /home/vo/star-office-ui/scripts/daily_refika_post.py
+4. Cek draft/status:
+- curl -s http://127.0.0.1:19000/api/refika/draft
+- curl -s http://127.0.0.1:19000/api/refika/status
+5. Cek log:
+- journalctl --user -u daily-refika-post.service -n 100 --no-pager
+
+Catatan penting:
+- Refika API yang tersedia GET-only; publish dilakukan lewat form admin (butuh login).
+- Script publish idempotent (cek judul existing) dan kirim Telegram setelah publish terverifikasi.
+- Format laporan Telegram: "pekerjaan saya Oyen selesai" + detail artikel.
+
+------------------------------------------------------------
+JOBDESK 2: PR.SOCIAL FOLLOW INSTAGRAM (HARIAN 3x)
+------------------------------------------------------------
+Tujuan:
+- Buka pr.social/tasks, follow akun Instagram sesuai slot, kirim laporan Telegram (hanya jika follow > 0).
+
+Jadwal (systemd user timer):
+- 01:00:00 WIB (20 akun) -> pr-social-follows-morning.timer/service
+- 12:00:00 WIB (15 akun) -> pr-social-follows-afternoon.timer/service
+- 22:00:00 WIB (15 akun) -> pr-social-follows-night.timer/service
+Lokasi timer/service:
+- /home/vo/.config/systemd/user/pr-social-follows-morning.timer
+- /home/vo/.config/systemd/user/pr-social-follows-morning.service
+- /home/vo/.config/systemd/user/pr-social-follows-afternoon.timer
+- /home/vo/.config/systemd/user/pr-social-follows-afternoon.service
+- /home/vo/.config/systemd/user/pr-social-follows-night.timer
+- /home/vo/.config/systemd/user/pr-social-follows-night.service
+
+Tools / Script:
+- /home/vo/star-office-ui/scripts/pr_social_follows.js <count>
+(Playwright CDP; buka https://pr.social/tasks; klik follow; konfirmasi di tab Instagram)
+- Telegram config: /home/vo/virtual-office-data/refika-telegram.json
+
+Cara pakai (manual):
+1. Pastikan login pr.social dan Instagram di browser CDP (https://browser.denrin.net).
+2. Jalankan manual (contoh 1 akun):
+- node /home/vo/star-office-ui/scripts/pr_social_follows.js 1
+3. Cek timer/log:
+- systemctl --user list-timers --all | grep pr-social
+- journalctl --user -u pr-social-follows-morning.service -n 100 --no-pager
+
+Catatan:
+- Laporan Telegram hanya dikirim jika jumlah follow berhasil > 0.
+- Format: "pekerjaan saya Oyen selesai, tugas pr.social follow <N> akun (<N> merupakan jumlah yg di follow)".
+
+------------------------------------------------------------
+JOBDESK 3: SHARE PRODUK SHOPEE AFFILIATE KE FACEBOOK (HARIAN)
+------------------------------------------------------------
+Tujuan:
+- Siapkan link affiliate Shopee via tombol "Buat Link" (sekali di awal), simpan antrean, lalu post ke Facebook sesuai jadwal. Setelah post sukses kirim notif Telegram.
+- Anti-duplikat: produk/link/nama yang sudah dipost tidak dipost ulang.
+
+Jadwal (systemd user timer):
+- 00:01:00 WIB PREPARE link (ambil/make link + simpan antrean)
+- /home/vo/.config/systemd/user/shopee-share-prepare.timer
+- /home/vo/.config/systemd/user/shopee-share-prepare.service
+- 24 slot POST (setiap jam :30) WIB:
+00:30,01:30,02:30,03:30,04:30,05:30,06:30,07:30,08:30,09:30,10:30,11:30,
+12:30,13:30,14:30,15:30,16:30,17:30,18:30,19:30,20:30,21:30,22:30,23:30
+- /home/vo/.config/systemd/user/shopee-share-daily.timer
+- /home/vo/.config/systemd/user/shopee-share-daily.service
+- Referensi jadwal (teks): /home/vo/star-office-ui/jadwal_shopee.txt
+(salinan: /home/virtualoffice/star-office-ui/jadwal_shopee.txt)
+
+Tools / Script / File:
+- Script utama: /home/vo/star-office-ui/scripts/daily_shopee_share.js
+- State/antrean: /home/vo/virtual-office-data/shopee-share-state.json
+(berisi preparedLinks + posts per hari; dipakai untuk anti-duplikat & resume)
+- Telegram config: /home/vo/virtual-office-data/refika-telegram.json
+- Browser CDP: vo-agent-browser (http://127.0.0.1:9228)
+
+Cara kerja:
+- Mode PREPARE (--prepare): buka https://affiliate.shopee.co.id/offer/product_offer,
+klik tombol "Buat Link" untuk produk (mulai dari produk ke-2, bukan #1), ambil link s.shopee,
+simpan ke antrean. Mendukung pagination halaman produk (1,2,3,...) & dedupe.
+- Mode POST (default): TIDAK buka Shopee / TIDAK ambil link. Hanya ambil 1 item dari antrean,
+buka Facebook, isi composer, klik tombol "Post" biru, verifikasi teks, lalu kirim Telegram.
+
+Cara pakai (manual):
+1. Pastikan login Shopee Affiliate + Facebook (Sari Atmaja) di browser CDP.
+2. Siapkan antrean link (contoh 3 link saja):
+- node /home/vo/star-office-ui/scripts/daily_shopee_share.js --prepare 3
+(tanpa angka = target default 24/hari)
+3. Jalankan 1 post manual (ambil 1 dari antrean):
+- node /home/vo/star-office-ui/scripts/daily_shopee_share.js
+4. Paksa index tertentu (harus sudah ada di antrean):
+- node /home/vo/star-office-ui/scripts/daily_shopee_share.js 101
+5. Cek state antrean/post:
+- cat /home/vo/virtual-office-data/shopee-share-state.json
+6. Cek timer/log:
+- systemctl --user list-timers --all | grep shopee
+- journalctl --user -u shopee-share-prepare.service -n 100 --no-pager
+- journalctl --user -u shopee-share-daily.service -n 100 --no-pager
+
+Format post Facebook:
+<Nama Produk>
+Lihat produk: <link affiliate dari Buat Link>
+#fypシ #fypfacebook #bisnisonline #AfiliasiShopee #viral #belanja #semuaorang #semuapengikut #semuajangkauan
+
+Troubleshooting:
+- "Shopee affiliate kena verifikasi anti-bot/captcha..." -> buka https://browser.denrin.net, selesaikan captcha/login Shopee, lalu jalankan --prepare lagi.
+- "Antrean link kosong..." -> jalankan --prepare (atau tunggu 00:01). Mode post tidak akan scraping Shopee.
+- "Tombol Post biru tidak ditemukan" / composer tidak muncul -> pastikan Facebook login & buka halaman FB di browser CDP.
+- Setelah restart browser/container, session login bisa hilang; login ulang via noVNC.
+
+------------------------------------------------------------
+TOOL PENDUKUNG / LOKASI PENTING
+------------------------------------------------------------
+- Star Office UI (chat + kontrol Refika/manual): 
+- /home/vo/star-office-ui/backend/app.py
+- /home/vo/star-office-ui/frontend/index.html
+- /home/vo/star-office-ui/start.sh
+- /home/vo/star-office-ui/runtime-config.json
+- Service: /home/vo/.config/systemd/user/star-office-ui.service
+- OpenCode global config (Ollama provider): /home/vo/.config/opencode/opencode.jsonc
+- Playwright/CDP bridge: /home/vo/vo-ollama-check/agent-browser-mcp/
+- Verifier Refika: /home/vo/vo-ollama-check/agent-browser-mcp/verify-refika-post.cjs
+- Cloudflare tunnel (browser viewer publik): cloudflared.service (system) -> browser.denrin.net ke localhost:6908
+- Telegram bot config: /home/vo/virtual-office-data/refika-telegram.json
+- File jobdesk ini: /home/vo/star-office-ui/myjob.txt
+
+PERINTAH CEK CEPAT
+------------------
+systemctl --user list-timers --all | grep -E 'shopee|refika|pr-social'
+docker ps --filter name=vo-agent-browser
+curl -s http://127.0.0.1:19000/health
