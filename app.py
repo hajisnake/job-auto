@@ -9,9 +9,22 @@ Endpoint:
   GET|POST /api/keys            -> daftar / buat API key (kuota token)
   POST /api/keys/{id}/reset     -> reset pemakaian kuota
   DELETE /api/keys/{id}         -> hapus API key
+  GET  /api/jobs                -> daftar jobdesk hasil parse myjob.txt (+ status script/service/run terakhir)
+  GET  /api/jobs/{jid}          -> detail 1 jobdesk (jadwal, tools, cara pakai, catatan, path, service)
+  POST /api/jobs/{jid}/run      -> jalankan script job sekarang (async, tercatat di job_runs)
+  POST /api/jobs/{jid}/stop     -> hentikan proses job yang sedang berjalan
+  GET  /api/jobs/{jid}/runs     -> riwayat eksekusi job
+  GET  /api/jobs/{jid}/status   -> status systemd user service/timer milik job
+  POST /api/jobs/{jid}/service  -> start|stop|restart service/timer milik job
+  GET  /api/jobs/{jid}/logs     -> journalctl service milik job
+  GET  /api/jobfile             -> isi + meta file myjob.txt
+  PUT  /api/jobfile             -> simpan edit myjob.txt (otomatis backup .bak)
+  GET  /api/jobfile/download    -> unduh myjob.txt mentah
   GET  /v1/models               -> OpenAI-compatible (butuh API key)
   POST /v1/chat/completions     -> proxy ke Ollama + pencatatan/pembatasan token
   WS   /ws/terminal             -> terminal bash di browser (butuh sesi admin)
+
+Port web panel: 19000 (env PORT). Gerbang Ollama tetap 11434.
 """
 from __future__ import annotations
 
@@ -73,7 +86,58 @@ ZEROCLAW_UNIT = os.getenv("ZEROCLAW_UNIT", "zeroclaw")
 COOKIE_NAME = "den_session"
 SESSION_TTL = 7 * 24 * 3600  # 7 hari
 KEY_PREFIX = "sk-den-"
-PANEL_VERSION = "1.3.0"
+PANEL_VERSION = "1.4.0"
+
+# File jobdesk (myjob.txt) — bisa diarahkan lewat env JOB_FILE
+# (path relatif diartikan relatif terhadap folder repo)
+_job_file_env = os.getenv("JOB_FILE")
+JOB_FILE_PATH = (
+    (BASE_DIR / _job_file_env) if _job_file_env and not os.path.isabs(_job_file_env)
+    else Path(_job_file_env or BASE_DIR / "myjob.txt")
+)
+JOB_RUN_TIMEOUT = int(os.getenv("JOB_RUN_TIMEOUT", "900"))  # detik maks 1 run
+JOB_OUTPUT_CAP = 64 * 1024  # output run yang disimpan (byte)
+
+# Registry eksekusi per jobdesk. Path script bisa dioverride per job lewat env
+# JOB1_SCRIPT / JOB2_SCRIPT / JOB3_SCRIPT (berguna untuk pengujian / pindah lokasi).
+# Eksekusi HANYA lewat registry ini (allowlist) — tidak pernah menjalankan
+# perintah mentah dari isi myjob.txt.
+JOB_REGISTRY: dict[str, dict] = {
+    "job-1": {
+        "match": ("refika",),
+        "script": os.getenv("JOB1_SCRIPT", "/home/vo/star-office-ui/scripts/daily_refika_post.py"),
+        "interpreter": ["/usr/bin/python3"],
+        "services": ["daily-refika-post.service", "daily-refika-post.timer"],
+        "params": {},
+    },
+    "job-2": {
+        "match": ("pr.social", "pr-social", "pr_social"),
+        "script": os.getenv("JOB2_SCRIPT", "/home/vo/star-office-ui/scripts/pr_social_follows.js"),
+        "interpreter": ["node"],
+        "services": [
+            "pr-social-follows-morning.service", "pr-social-follows-morning.timer",
+            "pr-social-follows-afternoon.service", "pr-social-follows-afternoon.timer",
+            "pr-social-follows-night.service", "pr-social-follows-night.timer",
+        ],
+        "params": {"count": {"type": "int", "default": 1, "min": 1, "max": 100, "label": "Jumlah akun"}},
+    },
+    "job-3": {
+        "match": ("shopee",),
+        "script": os.getenv("JOB3_SCRIPT", "/home/vo/star-office-ui/scripts/daily_shopee_share.js"),
+        "interpreter": ["node"],
+        "services": [
+            "shopee-share-prepare.service", "shopee-share-prepare.timer",
+            "shopee-share-daily.service", "shopee-share-daily.timer",
+        ],
+        "params": {
+            "mode": {"type": "enum", "choices": ["post", "prepare"], "default": "post", "label": "Mode"},
+            "count": {"type": "int", "default": 0, "min": 0, "max": 999, "label": "Jumlah link (prepare) / paksa index (post)"},
+        },
+    },
+}
+
+# Proses job yang sedang berjalan: job_id -> asyncio.subprocess.Process
+RUNNING: dict[str, asyncio.subprocess.Process] = {}
 
 # Gerbang Ollama-compatible: listen di port default Ollama (11434) dan teruskan
 # ke Ollama asli (OLLAMA_URL, dipindah ke 11435 oleh install.sh) — klien lama
@@ -135,6 +199,21 @@ def init_db() -> None:
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_token_logs_model ON token_logs(model)"
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS job_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id TEXT NOT NULL,
+                command TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'running',
+                returncode INTEGER,
+                output TEXT NOT NULL DEFAULT '',
+                started_at INTEGER NOT NULL,
+                finished_at INTEGER
+            )"""
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_job_runs_job ON job_runs(job_id, id DESC)"
         )
 
 
@@ -989,6 +1068,423 @@ async def ws_terminal(ws: WebSocket) -> None:
 
 
 # --------------------------------------------------------------------------
+# Jobdesk dari myjob.txt — parse, jalankan, kontrol
+# --------------------------------------------------------------------------
+_SEP_RE = re.compile(r"^-{10,}\s*$")
+_PATH_RE = re.compile(r"(/[\w.\-/]+(?:\.(?:py|js|cjs|json|txt|key|jsonc|sh|html))?)")
+_UNIT_RE = re.compile(r"([\w.\-]+(?:\.service|\.timer))")
+_TIME_RE = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
+
+
+def _jobfile_meta() -> dict:
+    if not JOB_FILE_PATH.exists():
+        return {"path": str(JOB_FILE_PATH), "exists": False, "size": 0, "mtime": 0, "lines": 0}
+    st = JOB_FILE_PATH.stat()
+    try:
+        lines = len(JOB_FILE_PATH.read_text(encoding="utf-8", errors="ignore").splitlines())
+    except Exception:
+        lines = 0
+    return {
+        "path": str(JOB_FILE_PATH),
+        "exists": True,
+        "size": st.st_size,
+        "mtime": int(st.st_mtime),
+        "lines": lines,
+    }
+
+
+def _read_jobfile() -> str:
+    if not JOB_FILE_PATH.exists():
+        raise HTTPException(status_code=404, detail=f"File job tidak ditemukan: {JOB_FILE_PATH}")
+    return JOB_FILE_PATH.read_text(encoding="utf-8", errors="ignore")
+
+
+def parse_jobfile(text: str) -> dict:
+    """Parse myjob.txt menjadi {jobs: [...], sections: [...]}.
+
+    Judul bagian diapit/diikuti baris pemisah `----...` — dua gaya:
+    banner  : `----` / `JUDUL` / `----` / body
+    underline: `JUDUL` / `----` / body
+    Judul yang diawali JOBDESK menjadi job; sisanya (Konfigurasi Umum, Tool
+    Pendukung, Perintah Cek Cepat) menjadi section info. Di dalam body, baris
+    pendek berakhiran `:` (Tujuan:, Jadwal...:, Cara pakai...:, dst.) membuka
+    field baru; baris bernomor seperti `1. ...:` TIDAK dianggap field.
+    """
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.split("\n")
+    n = len(lines)
+
+    def is_sep(s: str) -> bool:
+        return bool(_SEP_RE.match(s.strip()))
+
+    def is_title(s: str) -> bool:
+        t = s.strip()
+        if not t or len(t) > 120:
+            return False
+        if t.startswith(("-", "*", "(", "<", ">", "#", "http")) or t.endswith(":"):
+            return False
+        if "://" in t or re.match(r"\d+\.", t):
+            return False
+        return True
+
+    def is_field_marker(s: str) -> bool:
+        return (
+            s.endswith(":") and len(s) <= 60
+            and not s.startswith(("-", "*", "(", "<", ">", "#", "http"))
+            and not re.match(r"\d+\.", s)
+        )
+
+    entries: list[tuple[str, list[str]]] = []
+    i = 0
+    while i < n:
+        if not is_title(lines[i]):
+            i += 1
+            continue
+        title = lines[i].strip()
+        j = i + 1
+        while j < n and is_sep(lines[j]):  # lewati pemisah setelah judul
+            j += 1
+        k = j
+        while k < n:  # cari batas body = awal bagian berikutnya
+            if is_sep(lines[k]) and k + 1 < n and is_title(lines[k + 1]):
+                break  # banner: pemisah lalu judul
+            if is_title(lines[k]) and k + 1 < n and is_sep(lines[k + 1]):
+                break  # underline: judul lalu pemisah
+            k += 1
+        end = k
+        while end > j and (is_sep(lines[end - 1]) or not lines[end - 1].strip()):
+            end -= 1
+        entries.append((title, lines[j:end]))
+        i = k
+
+    jobs: list[dict] = []
+    sections: list[dict] = []
+    for title, body_lines in entries:
+        fields: dict[str, str] = {}
+        cur_key = "Isi"
+        buf: list[str] = []
+        for l in body_lines:
+            s = l.strip()
+            if is_field_marker(s):
+                fields[cur_key] = "\n".join(buf).strip("\n")
+                cur_key = s[:-1].strip()
+                buf = []
+            else:
+                buf.append(l)
+        fields[cur_key] = "\n".join(buf).strip("\n")
+        fields = {k: v for k, v in fields.items() if v.strip()}
+
+        body_text = "\n".join(body_lines)
+        sched: list[str] = []
+        for t in _TIME_RE.findall(body_text):
+            if t not in sched:
+                sched.append(t)
+        entry = {
+            "title": title,
+            "fields": fields,
+            "paths": sorted(p for p in set(_PATH_RE.findall(body_text)) if not p.startswith("//")),
+            "units": sorted(set(_UNIT_RE.findall(body_text))),
+            "schedules": sched,
+        }
+        m = re.match(r"JOBDESK\s*(\d+)", title, re.I)
+        if m:
+            entry["id"] = f"job-{m.group(1)}"
+            entry["num"] = int(m.group(1))
+            jobs.append(entry)
+        else:
+            sections.append(entry)
+    jobs.sort(key=lambda j: j["num"])
+    return {"jobs": jobs, "sections": sections}
+
+
+def _registry_for(job_id: str, title: str = "") -> dict | None:
+    reg = JOB_REGISTRY.get(job_id)
+    if reg:
+        return reg
+    low = title.lower()
+    for reg in JOB_REGISTRY.values():
+        if any(k in low for k in reg["match"]):
+            return reg
+    return None
+
+
+def _last_run(job_id: str) -> dict | None:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT * FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def _job_status(job_id: str, reg: dict | None) -> dict:
+    script = (reg or {}).get("script", "")
+    services = []
+    for unit in (reg or {}).get("services", []):
+        services.append({"unit": unit, "status": systemctl_status_user(unit)})
+    return {
+        "script": script,
+        "script_exists": bool(script) and Path(script).exists(),
+        "services": services,
+        "running": job_id in RUNNING,
+        "last_run": _last_run(job_id),
+    }
+
+
+def systemctl_status_user(unit: str) -> str:
+    try:
+        r = subprocess.run(
+            ["systemctl", "--user", "is-active", unit],
+            capture_output=True, text=True, timeout=3,
+        )
+        return (r.stdout.strip() or "inactive") if r.returncode in (0, 1, 3) else "unknown"
+    except Exception:
+        return "unknown"
+
+
+async def list_jobs(request: Request) -> JSONResponse:
+    require_auth(request)
+    parsed = parse_jobfile(_read_jobfile())
+    out = []
+    for j in parsed["jobs"]:
+        reg = _registry_for(j["id"], j["title"])
+        st = _job_status(j["id"], reg)
+        out.append({
+            "id": j["id"], "num": j["num"], "title": j["title"],
+            "schedules": j["schedules"], "units": j["units"],
+            "script": st["script"], "script_exists": st["script_exists"],
+            "services": st["services"], "running": st["running"],
+            "last_run": st["last_run"],
+            "params": (reg or {}).get("params", {}),
+        })
+    return JSONResponse({"file": _jobfile_meta(), "jobs": out, "sections": parsed["sections"]})
+
+
+async def get_job(request: Request) -> JSONResponse:
+    require_auth(request)
+    jid = request.path_params["jid"]
+    parsed = parse_jobfile(_read_jobfile())
+    job = next((j for j in parsed["jobs"] if j["id"] == jid), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Jobdesk tidak ditemukan")
+    reg = _registry_for(jid, job["title"])
+    st = _job_status(jid, reg)
+    with db() as conn:
+        runs = conn.execute(
+            "SELECT * FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 20", (jid,)
+        ).fetchall()
+    return JSONResponse({
+        "job": job, "status": st,
+        "params": (reg or {}).get("params", {}),
+        "runs": [dict(r) for r in runs],
+    })
+
+
+def _build_command(reg: dict, body: dict) -> list[str]:
+    cmd = list(reg["interpreter"]) + [reg["script"]]
+    params = reg.get("params", {})
+
+    def _count() -> int:
+        spec = params.get("count", {})
+        n = _as_int(body.get("count"), int(spec.get("default", 0)))
+        return max(int(spec.get("min", 0)), min(int(spec.get("max", 100)), n))
+
+    mode = str(body.get("mode") or params.get("mode", {}).get("default", ""))
+    if "mode" in params and mode == "prepare":
+        # shopee: node daily_shopee_share.js --prepare [n]
+        cmd.append("--prepare")
+        n = _count()
+        if n > 0:
+            cmd.append(str(n))
+    elif "count" in params:
+        # pr.social: node pr_social_follows.js <count>
+        # shopee post: node daily_shopee_share.js [index] (tanpa argumen = 1 post)
+        n = _count()
+        if n > 0:
+            cmd.append(str(n))
+    return cmd
+
+
+async def _execute_run(run_id: int, job_id: str, cmd: list[str]) -> None:
+    cwd = str(Path(cmd[-1]).parent) if Path(cmd[-1]).parent.exists() else str(BASE_DIR)
+    out_parts: list[bytes] = []
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, cwd=cwd,
+        )
+        RUNNING[job_id] = proc
+        try:
+            while True:
+                chunk = await asyncio.wait_for(proc.stdout.read(4096), timeout=JOB_RUN_TIMEOUT)
+                if not chunk:
+                    break
+                out_parts.append(chunk)
+                total = sum(len(p) for p in out_parts)
+                if total > JOB_OUTPUT_CAP:
+                    out_parts = out_parts[-(JOB_OUTPUT_CAP // 2):]
+        except asyncio.TimeoutError:
+            proc.kill()
+            out_parts.append(b"\n[timeout] proses dihentikan setelah %ds\n" % JOB_RUN_TIMEOUT)
+        rc = await proc.wait()
+        status = "done" if rc == 0 else "failed"
+    except FileNotFoundError as e:
+        rc, status = 127, "failed"
+        out_parts.append(f"[error] perintah tidak ditemukan: {e}\n".encode())
+    except Exception as e:  # pragma: no cover
+        rc, status = 1, "failed"
+        out_parts.append(f"[error] {e}\n".encode())
+    finally:
+        RUNNING.pop(job_id, None)
+    output = b"".join(out_parts).decode(errors="ignore")[-JOB_OUTPUT_CAP:]
+    with db() as conn:
+        conn.execute(
+            "UPDATE job_runs SET status = ?, returncode = ?, output = ?, finished_at = ? WHERE id = ?",
+            (status, rc, output, int(time.time()), run_id),
+        )
+
+
+async def run_job(request: Request) -> JSONResponse:
+    require_auth(request)
+    jid = request.path_params["jid"]
+    parsed = parse_jobfile(_read_jobfile())
+    job = next((j for j in parsed["jobs"] if j["id"] == jid), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Jobdesk tidak ditemukan")
+    reg = _registry_for(jid, job["title"])
+    if not reg:
+        raise HTTPException(status_code=400, detail="Job ini belum terdaftar untuk dieksekusi")
+    if jid in RUNNING:
+        raise HTTPException(status_code=409, detail="Job sedang berjalan")
+    if not Path(reg["script"]).exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Script tidak ditemukan di server ini: {reg['script']} "
+                   f"(atur JOB{job['num']}_SCRIPT di .env bila lokasinya beda)",
+        )
+    body = await read_json(request) if request.headers.get("content-length") not in (None, "0") else {}
+    cmd = _build_command(reg, body)
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO job_runs (job_id, command, started_at) VALUES (?, ?, ?)",
+            (jid, " ".join(cmd), int(time.time())),
+        )
+        run_id = cur.lastrowid
+    asyncio.create_task(_execute_run(run_id, jid, cmd))
+    return JSONResponse({"ok": True, "run_id": run_id, "command": " ".join(cmd)}, status_code=202)
+
+
+async def stop_job(request: Request) -> JSONResponse:
+    require_auth(request)
+    jid = request.path_params["jid"]
+    proc = RUNNING.get(jid)
+    if not proc:
+        raise HTTPException(status_code=404, detail="Job tidak sedang berjalan")
+    try:
+        proc.terminate()
+    except ProcessLookupError:
+        pass
+    return JSONResponse({"ok": True})
+
+
+async def list_runs(request: Request) -> JSONResponse:
+    require_auth(request)
+    jid = request.path_params["jid"]
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 50", (jid,)
+        ).fetchall()
+    return JSONResponse([dict(r) for r in rows])
+
+
+async def job_status(request: Request) -> JSONResponse:
+    require_auth(request)
+    jid = request.path_params["jid"]
+    parsed = parse_jobfile(_read_jobfile())
+    job = next((j for j in parsed["jobs"] if j["id"] == jid), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Jobdesk tidak ditemukan")
+    reg = _registry_for(jid, job["title"])
+    return JSONResponse(_job_status(jid, reg))
+
+
+async def job_service(request: Request) -> JSONResponse:
+    require_auth(request)
+    jid = request.path_params["jid"]
+    body = await read_json(request)
+    action, unit = body.get("action"), body.get("unit")
+    if action not in ("start", "stop", "restart"):
+        raise HTTPException(status_code=400, detail="action harus start|stop|restart")
+    parsed = parse_jobfile(_read_jobfile())
+    job = next((j for j in parsed["jobs"] if j["id"] == jid), None)
+    reg = _registry_for(jid, job["title"]) if job else None
+    allowed = (reg or {}).get("services", [])
+    if unit not in allowed:
+        raise HTTPException(status_code=400, detail="Unit tidak terdaftar untuk job ini")
+    try:
+        r = await asyncio.to_thread(
+            subprocess.run,
+            ["systemctl", "--user", action, unit],
+            capture_output=True, text=True, timeout=15,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"systemctl gagal: {e}")
+    if r.returncode != 0:
+        raise HTTPException(status_code=500, detail=(r.stderr or r.stdout or "systemctl gagal").strip())
+    return JSONResponse({"ok": True, "unit": unit, "action": action})
+
+
+async def job_logs(request: Request) -> JSONResponse:
+    require_auth(request)
+    jid = request.path_params["jid"]
+    unit = request.query_params.get("unit", "")
+    n = max(10, min(500, _as_int(request.query_params.get("n"), 100) or 100))
+    parsed = parse_jobfile(_read_jobfile())
+    job = next((j for j in parsed["jobs"] if j["id"] == jid), None)
+    reg = _registry_for(jid, job["title"]) if job else None
+    allowed = (reg or {}).get("services", [])
+    if unit not in allowed:
+        raise HTTPException(status_code=400, detail="unit wajib salah satu service job ini")
+    try:
+        r = await asyncio.to_thread(
+            subprocess.run,
+            ["journalctl", "--user", "-u", unit, "-n", str(n), "--no-pager"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"journalctl gagal: {e}")
+    return JSONResponse({"unit": unit, "lines": n, "log": r.stdout or r.stderr or "(kosong)"})
+
+
+async def get_jobfile(request: Request) -> JSONResponse:
+    require_auth(request)
+    return JSONResponse({"file": _jobfile_meta(), "content": _read_jobfile()})
+
+
+async def save_jobfile(request: Request) -> JSONResponse:
+    require_auth(request)
+    body = await read_json(request)
+    content = body.get("content")
+    if not isinstance(content, str):
+        raise HTTPException(status_code=400, detail="content wajib berupa teks")
+    if len(content.encode()) > 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File terlalu besar (maks 1 MB)")
+    backup = ""
+    if JOB_FILE_PATH.exists():
+        backup = str(JOB_FILE_PATH) + f".bak.{int(time.time())}"
+        shutil.copy2(JOB_FILE_PATH, backup)
+    JOB_FILE_PATH.write_text(content, encoding="utf-8")
+    return JSONResponse({"ok": True, "file": _jobfile_meta(), "backup": backup})
+
+
+async def download_jobfile(request: Request) -> Response:
+    require_auth(request)
+    content = _read_jobfile()
+    return Response(
+        content, media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{JOB_FILE_PATH.name}"'},
+    )
+
+
+# --------------------------------------------------------------------------
 # Aplikasi
 # --------------------------------------------------------------------------
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
@@ -1006,6 +1502,17 @@ app = Starlette(
         Route("/api/keys", create_key, methods=["POST"]),
         Route("/api/keys/{kid:int}/reset", reset_key, methods=["POST"]),
         Route("/api/keys/{kid:int}", delete_key, methods=["DELETE"]),
+        Route("/api/jobs", list_jobs),
+        Route("/api/jobs/{jid}", get_job),
+        Route("/api/jobs/{jid}/run", run_job, methods=["POST"]),
+        Route("/api/jobs/{jid}/stop", stop_job, methods=["POST"]),
+        Route("/api/jobs/{jid}/runs", list_runs),
+        Route("/api/jobs/{jid}/status", job_status),
+        Route("/api/jobs/{jid}/service", job_service, methods=["POST"]),
+        Route("/api/jobs/{jid}/logs", job_logs),
+        Route("/api/jobfile", get_jobfile),
+        Route("/api/jobfile", save_jobfile, methods=["PUT"]),
+        Route("/api/jobfile/download", download_jobfile),
         Route("/v1/models", v1_models),
         Route("/v1/chat/completions", v1_chat, methods=["POST"]),
         WebSocketRoute("/ws/terminal", ws_terminal),
@@ -1027,7 +1534,7 @@ gateway = Starlette(
 
 
 # --------------------------------------------------------------------------
-# Runner dua-port: web (8899) + gerbang Ollama (11434) dalam SATU proses
+# Runner dua-port: web (19000) + gerbang Ollama (11434) dalam SATU proses
 # --------------------------------------------------------------------------
 def _upstream_is_gateway() -> bool:
     """Cegah self-proxy: OLLAMA_URL tidak boleh menunjuk ke port gerbang."""
@@ -1075,7 +1582,7 @@ if __name__ == "__main__":
 
     import uvicorn as _uvicorn
 
-    web_port = int(os.getenv("PORT", "8899"))
+    web_port = int(os.getenv("PORT", "19000"))
     gw_task = None
 
     async def _main() -> None:

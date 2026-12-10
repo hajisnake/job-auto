@@ -82,6 +82,25 @@ code{background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;word-br
 .empty{color:#6b7280;font-size:13px;padding:8px 0}
 .toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
 .toast.show{opacity:1}
+/* ---- Jobs ---- */
+.job-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:20px}
+.job-card{border:1px solid #e5e7eb;border-radius:10px;padding:20px;background:#fff}
+.job-card h3{margin:0 0 6px;font-size:15px}
+.job-meta{font-size:12px;color:#6b7280;margin-bottom:12px}
+.pill.ok{background:#dcfce7;color:#15803d}
+.pill.bad{background:#fee2e2;color:#b91c1c}
+.pill.run{background:#fef3c7;color:#b45309}
+.pill.mut{background:#f3f4f6;color:#6b7280}
+.job-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+pre.out{background:#0b1220;color:#d1fae5;border-radius:8px;padding:12px;font-size:12px;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:0}
+.field-box{border:1px solid #f3f4f6;border-radius:8px;padding:12px;margin-bottom:12px}
+.field-box h4{margin:0 0 8px;font-size:13px;color:#374151}
+.field-box pre{margin:0;font-size:12px;white-space:pre-wrap;word-break:break-word;color:#111827}
+textarea#jf-editor{width:100%;min-height:480px;font-family:"JetBrains Mono","Cascadia Mono",Consolas,Menlo,monospace;font-size:12.5px;line-height:1.55;padding:12px;border:1px solid #d1d5db;border-radius:8px;resize:vertical}
+textarea#jf-editor:focus{outline:none;border-color:#2563eb}
+select{padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;background:#fff}
+.back-link{color:#2563eb;cursor:pointer;font-size:13px;font-weight:500}
+.back-link:hover{text-decoration:underline}
 </style>
 </head>
 <body>
@@ -101,6 +120,8 @@ code{background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;word-br
   <div class="topbar">
     <div class="tabs">
       <div class="tab active" data-tab="overview">Overview</div>
+      <div class="tab" data-tab="jobs">Jobs</div>
+      <div class="tab" data-tab="jobfile">File myjob.txt</div>
       <div class="tab" data-tab="terminal">Terminal</div>
       <div class="tab" data-tab="models">Models &amp; Tokens</div>
       <div class="tab" data-tab="api">API &amp; Limits</div>
@@ -140,6 +161,94 @@ code{background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;word-br
       <div class="card">
         <h3>Active Models (RAM / GPU)</h3>
         <div id="loaded-box">—</div>
+      </div>
+    </div>
+
+    <!-- ---------- Jobs (daftar jobdesk dari myjob.txt) ---------- -->
+    <div id="tab-jobs" class="hidden">
+      <div id="jobs-list-view">
+        <div class="header">
+          <div>
+            <h1 class="title">Jobdesk</h1>
+            <div class="status" id="jobs-file-meta">Memuat myjob.txt…</div>
+          </div>
+          <button id="jobs-refresh" class="btn sec">↻ Muat ulang</button>
+        </div>
+        <div class="job-grid" id="jobs-grid"></div>
+        <div class="card" style="margin-top:20px">
+          <h3>Info dari myjob.txt</h3>
+          <div id="jobs-sections"></div>
+        </div>
+      </div>
+
+      <!-- ---------- Detail 1 jobdesk ---------- -->
+      <div id="job-detail-view" class="hidden">
+        <span class="back-link" id="job-back">← Kembali ke daftar job</span>
+        <div class="header" style="margin-top:10px">
+          <div>
+            <h1 class="title" id="jd-title">—</h1>
+            <div class="status" id="jd-sub">—</div>
+          </div>
+          <div class="form-row">
+            <span id="jd-params"></span>
+            <button id="jd-run" class="btn">▶ Jalankan sekarang</button>
+            <button id="jd-stop" class="btn red hidden">⏹ Stop</button>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <h3>Isi Jobdesk</h3>
+            <div id="jd-fields"></div>
+          </div>
+          <div class="card">
+            <h3>Status &amp; Service</h3>
+            <div id="jd-status"></div>
+            <h3 style="margin-top:20px">Output run terakhir</h3>
+            <pre class="out" id="jd-output">(belum ada run)</pre>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Log Service (journalctl)</h3>
+          <div class="form-row" style="margin-bottom:12px">
+            <select id="jd-log-unit"></select>
+            <input id="jd-log-n" type="number" min="10" max="500" value="100" style="max-width:110px">
+            <button id="jd-log-btn" class="btn sec">Ambil log</button>
+          </div>
+          <pre class="out" id="jd-log">(pilih service lalu ambil log)</pre>
+        </div>
+
+        <div class="card">
+          <h3>Riwayat Eksekusi</h3>
+          <table>
+            <thead><tr><th>Waktu</th><th>Perintah</th><th>Status</th><th>Return code</th><th>Durasi</th></tr></thead>
+            <tbody id="jd-runs"></tbody>
+          </table>
+          <div id="jd-runs-empty" class="empty hidden">Belum ada riwayat run.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- File myjob.txt (editor) ---------- -->
+    <div id="tab-jobfile" class="hidden">
+      <div class="header">
+        <div>
+          <h1 class="title">File myjob.txt</h1>
+          <div class="status" id="jf-meta">Memuat…</div>
+        </div>
+        <div class="form-row">
+          <button id="jf-reload" class="btn sec">↻ Muat ulang</button>
+          <button id="jf-download" class="btn sec">⬇ Unduh</button>
+          <button id="jf-save" class="btn">💾 Simpan</button>
+        </div>
+      </div>
+      <div class="card">
+        <textarea id="jf-editor" spellcheck="false" placeholder="Isi myjob.txt…"></textarea>
+        <p class="muted" style="margin-top:10px">
+          Menyimpan otomatis membuat backup <code>myjob.txt.bak.&lt;timestamp&gt;</code> di server.
+          Perubahan langsung dipakai menu <b>Jobs</b> (parse ulang dari file).
+        </p>
       </div>
     </div>
 
@@ -393,14 +502,265 @@ async function addKey() {
 }
 $('kbtn').addEventListener('click', addKey);
 
+// ---------------------------------------------------------------- Jobs
+let jobsCache = [];
+let currentJob = null;   // id job yang sedang dibuka di detail
+let jobPollTimer = null;
+
+function fmtTime(ts) {
+  if (!ts) return '—';
+  return new Date(ts * 1000).toLocaleString('id-ID');
+}
+
+function fmtSched(arr) {
+  if (!arr || !arr.length) return '—';
+  const head = arr.slice(0, 6).join(', ');
+  return arr.length > 6 ? `${head} … +${arr.length - 6} lainnya` : head;
+}
+
+function svcPill(s) {
+  const cls = s === 'active' ? 'ok' : (s === 'inactive' ? 'bad' : 'mut');
+  return `<span class="pill ${cls}">${esc(s)}</span>`;
+}
+
+function runPill(r) {
+  if (!r) return '<span class="pill mut">belum pernah jalan</span>';
+  const cls = r.status === 'done' ? 'ok' : r.status === 'running' ? 'run' : 'bad';
+  return `<span class="pill ${cls}">${esc(r.status)} · ${fmtTime(r.started_at)}</span>`;
+}
+
+async function loadJobs() {
+  let r;
+  try { r = await fetch('/api/jobs'); } catch { return; }
+  if (r.status === 401) { showLogin(); return; }
+  if (!r.ok) return;
+  const d = await r.json();
+  jobsCache = d.jobs || [];
+  const f = d.file || {};
+  $('jobs-file-meta').textContent = f.exists
+    ? `${f.path} · ${fmt(f.size)} byte · ${f.lines} baris · diubah ${fmtTime(f.mtime)}`
+    : `File tidak ditemukan: ${f.path}`;
+
+  $('jobs-grid').innerHTML = jobsCache.map(j => `
+    <div class="job-card">
+      <h3>${esc(j.title)}</h3>
+      <div class="job-meta">
+        Jadwal: ${esc(fmtSched(j.schedules))}<br>
+        Script: <code>${esc(j.script || '—')}</code>
+      </div>
+      <div>
+        ${j.script_exists ? '<span class="pill ok">script ada</span>' : '<span class="pill bad">script tidak ada di server ini</span>'}
+        ${j.running ? '<span class="pill run">● sedang berjalan</span>' : ''}
+        ${runPill(j.last_run)}
+      </div>
+      <div class="job-actions">
+        <button class="btn" data-jact="detail" data-id="${j.id}">Detail &amp; kontrol</button>
+        <button class="btn sec" data-jact="run" data-id="${j.id}" ${j.running ? 'disabled' : ''}>▶ Jalankan</button>
+        ${j.running ? `<button class="btn red" data-jact="stop" data-id="${j.id}">⏹ Stop</button>` : ''}
+      </div>
+    </div>`).join('') || '<div class="empty">Tidak ada JOBDESK di myjob.txt.</div>';
+
+  $('jobs-sections').innerHTML = (d.sections || []).map(s => `
+    <div class="field-box">
+      <h4>${esc(s.title)}</h4>
+      <pre>${esc(Object.entries(s.fields).map(([k, v]) => k === 'Isi' ? v : `${k}:\n${v}`).join('\n\n'))}</pre>
+    </div>`).join('') || '<div class="empty">Tidak ada section info.</div>';
+}
+
+$('jobs-grid').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-jact]');
+  if (!btn) return;
+  const {jact, id} = btn.dataset;
+  if (jact === 'detail') openJobDetail(id);
+  if (jact === 'run') runJob(id, {});
+  if (jact === 'stop') stopJob(id);
+});
+
+$('jobs-refresh').addEventListener('click', loadJobs);
+
+async function openJobDetail(id) {
+  currentJob = id;
+  let r;
+  try { r = await fetch(`/api/jobs/${id}`); } catch { return; }
+  if (r.status === 401) { showLogin(); return; }
+  if (!r.ok) { toast('Job tidak ditemukan'); return; }
+  const d = await r.json();
+  const j = d.job, st = d.status;
+
+  $('jobs-list-view').classList.add('hidden');
+  $('job-detail-view').classList.remove('hidden');
+  $('jd-title').textContent = j.title;
+  $('jd-sub').textContent =
+    `Jadwal: ${fmtSched(j.schedules)} · Script: ${st.script || '—'}`;
+
+  $('jd-fields').innerHTML = Object.entries(j.fields).map(([k, v]) => `
+    <div class="field-box"><h4>${esc(k)}</h4><pre>${esc(v)}</pre></div>`).join('')
+    || '<div class="empty">Tidak ada isi.</div>';
+
+  // parameter run sesuai job (count / mode)
+  const params = d.params || {};
+  let ph = '';
+  if (params.count) ph += `<input id="jd-count" type="number" min="${params.count.min}" max="${params.count.max}" value="${params.count.default}" placeholder="${esc(params.count.label || 'Jumlah')}" style="max-width:130px">`;
+  if (params.mode) ph += `<select id="jd-mode">${params.mode.choices.map(c => `<option value="${c}" ${c === params.mode.default ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
+  $('jd-params').innerHTML = ph;
+
+  renderJobStatus(st, d.runs || []);
+  $('jd-log-unit').innerHTML = (st.services || []).map(s => `<option value="${esc(s.unit)}">${esc(s.unit)}</option>`).join('');
+  $('jd-log').textContent = '(pilih service lalu ambil log)';
+  startJobPolling();
+}
+
+function renderJobStatus(st, runs) {
+  $('jd-status').innerHTML = `
+    <div class="kv">
+      <div class="k">Script</div><div class="v"><code>${esc(st.script)}</code></div>
+      <div class="k">Ada di server</div><div class="v">${st.script_exists ? 'Ya' : 'Tidak'}</div>
+      <div class="k">Proses</div><div class="v">${st.running ? '<span class="pill run">● berjalan</span>' : '<span class="pill mut">idle</span>'}</div>
+    </div>
+    <div style="margin-top:12px">
+      ${(st.services || []).map(s => `
+        <div class="form-row" style="margin-bottom:8px">
+          <code style="flex:1">${esc(s.unit)}</code> ${svcPill(s.status)}
+          <button class="btn sec" data-svc="start" data-unit="${esc(s.unit)}">Start</button>
+          <button class="btn sec" data-svc="stop" data-unit="${esc(s.unit)}">Stop</button>
+          <button class="btn sec" data-svc="restart" data-unit="${esc(s.unit)}">Restart</button>
+        </div>`).join('') || '<span class="muted">Tidak ada service terdaftar.</span>'}
+    </div>`;
+
+  const last = (runs || [])[0];
+  $('jd-output').textContent = last && last.output ? last.output : '(belum ada run)';
+  $('jd-stop').classList.toggle('hidden', !st.running);
+  $('jd-run').disabled = !!st.running;
+
+  $('jd-runs-empty').classList.toggle('hidden', (runs || []).length > 0);
+  $('jd-runs').innerHTML = (runs || []).map(r => `
+    <tr>
+      <td>${fmtTime(r.started_at)}</td>
+      <td><code>${esc(r.command)}</code></td>
+      <td>${runPill(r)}</td>
+      <td>${r.returncode ?? '—'}</td>
+      <td>${r.finished_at && r.started_at ? (r.finished_at - r.started_at) + ' dtk' : '…'}</td>
+    </tr>`).join('');
+}
+
+$('jd-status').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-svc]');
+  if (!btn || !currentJob) return;
+  const {svc, unit} = btn.dataset;
+  const r = await fetch(`/api/jobs/${currentJob}/service`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: svc, unit}),
+  });
+  const d = await r.json().catch(() => ({}));
+  toast(r.ok ? `${svc} ${unit}` : (d.detail || 'Gagal'));
+  refreshJobDetail();
+});
+
+$('jd-log-btn').addEventListener('click', async () => {
+  if (!currentJob) return;
+  const unit = $('jd-log-unit').value, n = $('jd-log-n').value;
+  $('jd-log').textContent = 'Memuat…';
+  const r = await fetch(`/api/jobs/${currentJob}/logs?unit=${encodeURIComponent(unit)}&n=${n}`);
+  const d = await r.json().catch(() => ({}));
+  $('jd-log').textContent = r.ok ? d.log : (d.detail || 'Gagal mengambil log');
+});
+
+function jobRunBody() {
+  const body = {};
+  const c = $('jd-count'), m = $('jd-mode');
+  if (c) body.count = parseInt(c.value, 10) || 0;
+  if (m) body.mode = m.value;
+  return body;
+}
+
+async function runJob(id, body) {
+  const r = await fetch(`/api/jobs/${id}/run`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body || {}),
+  });
+  const d = await r.json().catch(() => ({}));
+  toast(r.ok ? 'Job dijalankan' : (d.detail || 'Gagal menjalankan job'));
+  if (currentJob === id) refreshJobDetail(); else loadJobs();
+}
+
+async function stopJob(id) {
+  const r = await fetch(`/api/jobs/${id}/stop`, {method: 'POST'});
+  toast(r.ok ? 'Job dihentikan' : 'Job tidak sedang berjalan');
+  if (currentJob === id) refreshJobDetail(); else loadJobs();
+}
+
+$('jd-run').addEventListener('click', () => { if (currentJob) runJob(currentJob, jobRunBody()); });
+$('jd-stop').addEventListener('click', () => { if (currentJob) stopJob(currentJob); });
+$('job-back').addEventListener('click', () => {
+  currentJob = null;
+  stopJobPolling();
+  $('job-detail-view').classList.add('hidden');
+  $('jobs-list-view').classList.remove('hidden');
+  loadJobs();
+});
+
+async function refreshJobDetail() {
+  if (!currentJob) return;
+  const r = await fetch(`/api/jobs/${currentJob}`).catch(() => null);
+  if (!r || !r.ok) return;
+  const d = await r.json();
+  renderJobStatus(d.status, d.runs || []);
+}
+
+function startJobPolling() {
+  stopJobPolling();
+  jobPollTimer = setInterval(refreshJobDetail, 3000);
+}
+function stopJobPolling() {
+  if (jobPollTimer) { clearInterval(jobPollTimer); jobPollTimer = null; }
+}
+
+// ---------------------------------------------------------------- File myjob.txt
+async function loadJobfile() {
+  let r;
+  try { r = await fetch('/api/jobfile'); } catch { return; }
+  if (r.status === 401) { showLogin(); return; }
+  if (!r.ok) return;
+  const d = await r.json();
+  $('jf-editor').value = d.content || '';
+  const f = d.file || {};
+  $('jf-meta').textContent = f.exists
+    ? `${f.path} · ${fmt(f.size)} byte · ${f.lines} baris · diubah ${fmtTime(f.mtime)}`
+    : `File tidak ditemukan: ${f.path}`;
+}
+
+$('jf-reload').addEventListener('click', loadJobfile);
+$('jf-download').addEventListener('click', () => { location.href = '/api/jobfile/download'; });
+$('jf-save').addEventListener('click', async () => {
+  const btn = $('jf-save');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/jobfile', {
+      method: 'PUT', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({content: $('jf-editor').value}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) {
+      toast('myjob.txt disimpan' + (d.backup ? ` (backup: ${d.backup.split('/').pop()})` : ''));
+      loadJobfile();
+    } else {
+      toast(d.detail || 'Gagal menyimpan');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // ---------------------------------------------------------------- Tabs
 function showTab(name) {
   document.querySelectorAll('.tab').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === name));
-  ['overview','terminal','models','api'].forEach(x =>
+  ['overview','jobs','jobfile','terminal','models','api'].forEach(x =>
     $('tab-' + x).classList.toggle('hidden', x !== name));
   if (name === 'terminal') initTerm();
   if (name === 'api') loadKeys();
+  if (name === 'jobs') { currentJob = null; $('job-detail-view').classList.add('hidden'); $('jobs-list-view').classList.remove('hidden'); stopJobPolling(); loadJobs(); }
+  if (name === 'jobfile') loadJobfile();
 }
 document.querySelectorAll('.tab').forEach(t =>
   t.addEventListener('click', () => showTab(t.dataset.tab)));
@@ -511,6 +871,7 @@ setInterval(() => {
   if ($('app-view').classList.contains('hidden')) return;
   loadOverview();
   if (!$('tab-api').classList.contains('hidden')) loadKeys();
+  if (!$('tab-jobs').classList.contains('hidden') && !$('jobs-list-view').classList.contains('hidden')) loadJobs();
 }, 2000);
 </script>
 </body>

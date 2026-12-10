@@ -1,0 +1,4 @@
+# Runtime artifacts (backup editor myjob.txt + WAL SQLite)
+myjob.txt.bak.*
+data.db-wal
+data.db-shm
