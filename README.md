@@ -79,6 +79,11 @@ tanggal seperti `{"2026-12-10": [...]}`), item berupa string URL atau object
 5. Kembali ke tab **pr.social**, klik **Check my follow**
 6. Klik **Next task** — ulangi untuk task berikutnya
 
+**Kasus khusus** — jika muncul *“you have another task in progress”*:
+klik tombol **open the task** → lakukan langkah 3–4 (panah / buka alamat
+profil Instagram, pastikan **Follow**) → kembali ke tab pr.social → klik
+**Check my follow**. (tanpa Start / Next task — task lama dilanjutkan)
+
 Setiap langkah bisa dibantu tombol **Buka di Browser CDP** (membuka URL di
 browser `vo-agent-browser` lewat CDP, env `CDP_URL`) plus daftar tab yang
 sedang terbuka.

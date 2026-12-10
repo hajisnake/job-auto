@@ -12,6 +12,11 @@
  *   6. kembali ke tab pr.social -> klik "Check my follow" -> klik "Next task"
  *   Ulangi sebanyak [count] (default 1, maks 100).
  *
+ * Kasus khusus: jika muncul "you have another task in progress":
+ *   klik "open the task" -> lakukan langkah 4-5 (panah / URL profil, pastikan
+ *   Follow) -> kembali ke tab pr.social -> klik "Check my follow".
+ *   (tanpa Start / Next task — task lama dilanjutkan)
+ *
  * Koneksi ke browser automation lewat CDP (default http://127.0.0.1:9228,
  * override: env CDP_ENDPOINT). Laporan Telegram dikirim HANYA jika follow > 0:
  *   "pekerjaan saya Oyen selesai, tugas pr.social follow <N> akun
@@ -116,18 +121,46 @@ async function clickFollow(profilePage) {
   return false;
 }
 
-/** Satu siklus task: start -> profil -> follow -> check -> next. */
+/** Deteksi "you have another task in progress" -> klik "open the task".
+ *  Return true bila banner ditemukan dan tombolnya berhasil diklik. */
+async function resolveInProgress(page) {
+  try {
+    const msg = page.getByText(/you have another task in progress/i).first();
+    if ((await msg.count()) === 0 || !(await msg.isVisible())) return false;
+    log('muncul "you have another task in progress"');
+    const btn = page.getByRole("button", { name: /open the task/i }).first();
+    const any = page.getByText(/open the task/i).first();
+    const target = (await btn.count()) > 0 ? btn : any;
+    await target.waitFor({ state: "visible", timeout: STEP_TIMEOUT });
+    await target.click();
+    log('klik: "open the task"');
+    await page.waitForTimeout(1500);
+    return true;
+  } catch (e) {
+    log('gagal klik "open the task":', e.message);
+    return false;
+  }
+}
+
+/** Satu siklus task: start -> profil -> follow -> check -> next.
+ *  Bila ada task lama yang belum selesai ("another task in progress"),
+ *  task lama dilanjutkan tanpa Start/Next task. */
 async function doOneTask(page, context, index) {
   log(`--- task #${index} ---`);
-  // pilih yang "follow on Instagram"
-  try {
-    await clickFirst(page, page.getByText(/follow on instagram/i), 'pilihan "follow on Instagram"');
-  } catch (e) {
-    log('pilihan "follow on Instagram" tidak terlihat, lanjut...');
+  let resumed = await resolveInProgress(page);
+  if (!resumed) {
+    // pilih yang "follow on Instagram"
+    try {
+      await clickFirst(page, page.getByText(/follow on instagram/i), 'pilihan "follow on Instagram"');
+    } catch (e) {
+      log('pilihan "follow on Instagram" tidak terlihat, lanjut...');
+    }
+    // Start
+    await clickFirst(page, page.getByRole("button", { name: /^start$/i }), "Start");
+    // banner bisa muncul justru setelah Start
+    resumed = await resolveInProgress(page);
   }
-  // Start
-  await clickFirst(page, page.getByRole("button", { name: /^start$/i }), "Start");
-  // buka profil + follow
+  // buka profil + follow (panah di bawah "Open profile and follow it" / URL kolom)
   const profile = await openProfile(page, context);
   let followed = false;
   try {
@@ -135,9 +168,14 @@ async function doOneTask(page, context, index) {
   } finally {
     await profile.close().catch(() => {});
   }
-  // kembali ke tab pr.social -> check my follow -> next task
+  // kembali ke tab pr.social -> check my follow
   await clickFirst(page, page.getByText(/check my follow/i), "Check my follow");
-  await clickFirst(page, page.getByText(/next task/i), "Next task");
+  if (resumed) {
+    // alur task lama selesai di "check my follow" — tanpa Next task
+    log(`task #${index} (lanjutan) selesai`);
+  } else {
+    await clickFirst(page, page.getByText(/next task/i), "Next task");
+  }
   return followed;
 }
 
