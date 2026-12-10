@@ -1,0 +1,801 @@
+§
+
+    "Ôkª•  ã                  óô  — U d Z ddlmZ ddlZddlZddlZddlZddlZddlZddl	Z	ddl
+Z
+ddlZddlZddl
+Z
+ddlZddlZddlZddlmZ ddlZddlZddlmZ ddlmZ ddlmZ ddlmZmZmZmZ dd	l m!Z!m"Z" dd
+l#m$Z$ ddl%m&Z&m'Z'  ee(¦  «         )                    ¦   «         j*        Z+e+dz  Z, e ej-        d
+¦  «        pe+dz  ¦  «        Z.e+dz  Z/d™d„Z0 e0¦   «           ej-        dd¦  «        Z1 ej-        dd¦  «        Z2 ej-        dd¦  «         3                    d¦  «        Z4 ej-        dd¦  «        Z5 ej-        dd¦  «        Z6dZ7dZ8d Z9d!Z: e; ej-        d"d#¦  «        ¦  «        Z< ej-        d$d%¦  «        d%k    Z=d&d'd(œZ>h d)£Z?h d*£Z@d+ZAd,ZBi ZCd-eDd.<   i ZEd/eDd0<   dšd2„ZFd™d3„ZG eG¦   «          d™d4„ZHd›d8„ZIdœd;„ZJdd=„ZKdžd?„ZLdŸd@„ZMd dB„ZNd¡d¢dE„ZOd£dG„ZPd¤dJ„ZQd¥dN„ZRdOdPdQdRœZSd¦dV„ZTd§d¨dZ„ZUd©d\„ZVdªd^„ZWd©d_„ZXd©d`„ZYd©da„ZZd©db„Z[d©dc„Z\d©dd„Z]d«dg„Z^d¬dl„Z_d­dn„Z`d©do„Zad®dq„Zb G dr„ ds¦  «        Zcd®dt„Zdd¯du„Zed°dy„Zfd±dz„Zgd±d{„Zhd²d~„Zi ed& e!deW¦  «         e!deXd€g¬¦  «         e!d‚eYd€g¬¦  «         e!dƒeV¦  «         e!d„eZd…g¬¦  «         e!d„e[d€g¬¦  «         e!d†e\d€g¬¦  «         e!d‡e]dˆg¬¦  «         e!d‰ea¦  «         e!dŠebd€g¬¦  «         e"d‹eh¦  «        geeii¬Œ¦  «        Zjej k                    d e$ ele/¦  «        ¬Ž¦  «        d¬¦  «          e e!dedg d‘¢¬¦  «        geeii¬’¦  «        Zmd³d“„Znd™d”„Zoepd•k    rBddlZqddlrZs e; ej-        d–d—¦  «        ¦  «        Ztdaud™d˜„Zv eqjw         ev¦   «         ¦  «         dS dS )´uö  Den AI Panel â€” supermini admin panel (Starlette + uvicorn + xterm.js).
+
+Target RAM: ~35-40 MB dengan uvicorn single worker.
+
+Endpoint:
+  GET  /                        -> halaman panel (login + SPA)
+  POST /api/login|/api/logout   -> sesi admin (cookie httponly)
+  GET  /api/overview            -> CPU/RAM/Disk/Swap + status layanan + statistik token
+  GET|POST /api/keys            -> daftar / buat API key (kuota token)
+  POST /api/keys/{id}/reset     -> reset pemakaian kuota
+  DELETE /api/keys/{id}         -> hapus API key
+  GET  /v1/models               -> OpenAI-compatible (butuh API key)
+  POST /v1/chat/completions     -> proxy ke Ollama + pencatatan/pembatasan token
+  WS   /ws/terminal             -> terminal bash di browser (butuh sesi admin)
+é    )ÚannotationsN)ÚPath)Ú	Starlette)Ú
+HTTPException)ÚRequest)ÚHTMLResponseÚJSONResponseÚResponseÚStreamingResponse)ÚRouteÚWebSocketRoute)ÚStaticFiles)Ú	WebSocketÚWebSocketDisconnectz.envÚDB_PATHzdata.dbÚstaticÚreturnÚNonec                 ó²  — t                                ¦   «         sdS t                                ¦   «                              ¦   «         D ]} |                      ¦   «         } | r|                      d¦  «        sd| vrŒ2|                      dd¦  «        \  }}t          j         	                    |                     ¦   «         |                     ¦   «         ¦  «         ŒdS )z:Muat .env sederhana (KEY=VALUE) tanpa dependensi tambahan.Nú#ú=é   )
+ÚENV_PATHÚexistsÚ	read_textÚ
+splitlinesÚstripÚ
+startswithÚsplitÚosÚenvironÚ
+setdefault)ÚlineÚkeyÚvals      ú/opt/den-panel/app.pyÚ	_load_envr'   5   s¿   € å?Š?ÑÔð ØˆÝ×"Ò"Ñ$Ô$×/Ò/Ñ1Ô1ð 8ð 8ˆØzŠz‰|Œ|ˆØð 	t—’ sÑ+Ô+ð 	¨s¸$¨¨ØØ—:’:˜c 1Ñ%Ô%‰ˆˆSÝ
+Œ
+×Ò˜cŸiši™kœk¨3¯9ª9©;¬;Ñ7Ô7Ð7Ð7ð8ð 8ó    Ú
+ADMIN_USERÚadminÚ
+ADMIN_PASSÚadmin123Ú
+OLLAMA_URLzhttp://127.0.0.1:11434ú/ÚOLLAMA_UNITÚollamaÚ
+ZEROCLAW_UNITÚzeroclawÚden_sessioni€:	 zsk-den-z1.3.0ÚGATEWAY_PORTÚ11434ÚDEN_GATEWAYÚ1FÚ )ÚboundÚreason>	   ú
+keep-aliveúcontent-lengthútransfer-encodingúproxy-authenticateúproxy-authorizationÚteÚtrailerÚupgradeÚ
+connection>   ú	/api/chatú
+/api/generateú/v1/embeddingsú/api/embeddingsú/v1/completionsú/v1/chat/completionsé   é,  zdict[str, float]ÚSESSIONSzdict[str, list[float]]ÚLOGIN_FAILSúsqlite3.Connectionc                 ó^   — t          j        t          d¬¦  «        } t           j        | _        | S )Né
+   ©Útimeout)Úsqlite3Úconnectr   ÚRowÚrow_factory©Úconns    r&   ÚdbrY   h   s%   € ÝŒ?7¨BÐ/Ñ/Ô/€DÝ”{€DÔØ€Kr(   c                 óü   — t          ¦   «         5 } |                      d¦  «         |                      d¦  «         |                      d¦  «         |                      d¦  «         d d d ¦  «         d S # 1 swxY w Y   d S )NzPRAGMA journal_mode=WALa¾  CREATE TABLE IF NOT EXISTS api_keys (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                key TEXT UNIQUE NOT NULL,
+                token_limit INTEGER NOT NULL DEFAULT 0,
+                used_tokens INTEGER NOT NULL DEFAULT 0,
+                max_per_req INTEGER NOT NULL DEFAULT 0,
+                active INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL
+            )a‘  CREATE TABLE IF NOT EXISTS token_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                model TEXT NOT NULL,
+                api_key_id INTEGER,
+                prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                completion_tokens INTEGER NOT NULL DEFAULT 0,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            )zDCREATE INDEX IF NOT EXISTS idx_token_logs_model ON token_logs(model))rY   ÚexecuterW   s    r&   Úinit_dbr\   n   sÓ   € Ý	‰Œð 
+ØŠÐ.Ñ/Ô/Ð/ØŠð	
+ñ	
+ô 	
+ð 	
+ð 	
+Šð
+ñ
+	
+ô 
+	
+ð 
+	
+ð 	
+ŠØRñ	
+ô 	
+ð 	
+ð3
+ð 
+ð 
+ñ 
+ô 
+ð 
+ð 
+ð 
+ð 
+ð 
+ð 
+ð 
+øøøð 
+ð 
+ð 
+ð 
+ð 
+ð 
+s   AA1Á1A5Á8A5c                 ó´   ‡— t          j         ¦   «         Šˆfd„t                               ¦   «         D ¦   «         D ]} t                               | d ¦  «         Œd S )Nc                ó&   •— g | ]
+\  }}|‰k     ¯|‘ŒS © r_   )Ú.0ÚtÚexpÚnows      €r&   ú
+<listcomp>z#_prune_sessions.<locals>.<listcomp>’   s"   ø€ Ð
+<Ð
+<Ð
+<‘FAs°#¸²)°)ˆa°)°)°)r(   )ÚtimerL   ÚitemsÚpop)ra   rc   s    @r&   Ú_prune_sessionsrh      s\   ø€ Ý
+Œ)‰+Œ+€CØ
+<Ð
+<Ð
+<Ð
+<hŸnšnÑ.Ô.Ð
+<Ñ
+<Ô
+<ð ð ˆÝŠQ˜ÑÔÐÐðð r(   Útokenú
+str | NoneÚboolc                ó8   — | sdS t          ¦   «          | t          v S )NF)rh   rL   )ri   s    r&   Ú
+session_okrm   –   s&   € Øð ØˆuÝÑÔÐØ•HÐÐr(   Úrequestr   c                ó€   — t          | j                             t          ¦  «        ¦  «        st	          dd¬¦  «        ‚d S )Né‘  ÚUnauthorized©Ústatus_codeÚdetail)rm   ÚcookiesÚgetÚCOOKIE_NAMEr   ©rn   s    r&   Úrequire_authry      sB   € Ýg”o×)Ò)­+Ñ6Ô6Ñ7Ô7ð DÝ¨°NÐCÑCÔCÐCðDð Dr(   Ústrc                ó,   — | j         r| j         j        ndS )NÚunknown)ÚclientÚhostrx   s    r&   Ú	client_ipr   ¢   s   € Ø")¤.Ð?ˆ7Œ>ÔÐ°iÐ?r(   Úipc                ó¼   ‡— t          j         ¦   «         Šˆfd„t                               | g ¦  «        D ¦   «         }|t          | <   t          |¦  «        t          k    S )Nc                ó0   •— g | ]}‰|z
+  t           k     ¯|‘ŒS r_   )ÚLOGIN_WINDOW)r`   ra   rc   s     €r&   rd   z!login_blocked.<locals>.<listcomp>¨   s'   ø€ ÐIÐIÐI!°#¸±'½LÒ2HÐ2HˆAÐ2HÐ2HÐ2Hr(   )re   rM   rv   ÚlenÚLOGIN_MAX_FAILS)r€   Úhitsrc   s     @r&   Ú
+login_blockedr‡   ¦   sO   ø€ Ý
+Œ)‰+Œ+€CØIÐIÐIÐI•{—’ r¨2Ñ.Ô.ÐIÑIÔI€DØ…KOÝˆt‰9Œ9Ò'Ð'r(   c                ó„   — t                                | g ¦  «                             t          j        ¦   «         ¦  «         d S ©N)rM   r"   Úappendre   )r€   s    r&   Ú
+login_failr‹   ­   s2   € Ý×Ò˜2˜rÑ"Ô"×)Ò)­$¬)©+¬+Ñ6Ô6Ð6Ð6Ð6r(   Údictc              ƒ  óÌ   K  — 	 |                       ¦   «         ƒ d {V —†}n# t          $ r t          dd¬¦  «        ‚w xY wt          |t          ¦  «        st          dd¬¦  «        ‚|S )Né  zBody JSON tidak validrr   )ÚjsonÚ	Exceptionr   Ú
+isinstancerŒ   )rn   Úbodys     r&   Ú	read_jsonr“   ±   sŒ   è è € ðMØ—\’\‘^”^Ð#Ð#Ð#Ð#Ð#Ð#ˆˆøÝð Mð Mð MÝ¨Ð4KÐLÑLÔLÐLðMøøøådDÑ!Ô!ð MÝ¨Ð4KÐLÑLÔLÐLØ€Ks   „ Ÿ;ÚdefaultÚintc                óv   — 	 t          | ¦  «        }n# t          t          f$ r |cY S w xY wt          d|¦  «        S )Nr   )r•   Ú	TypeErrorÚ
+ValueErrorÚmax)r%   r”   Úns      r&   Ú_as_intr›   »   sK   € ðÝ‰HŒHˆˆøÝ•zÐ"ð ð ð Øˆˆˆðøøøåˆq!‰9Œ9Ðs   ‚ ’(§(Úunitc                ó¨   — 	 t          j        dd| gddd¬¦  «        }|j        dv r|j                             ¦   «         pdndS # t
+          $ r Y dS w xY w)	NÚ	systemctlz	is-activeTç      ø?©Úcapture_outputÚtextrR   )r   r   é   Úinactiver|   )Ú
+subprocessÚrunÚ
+returncodeÚstdoutr   r   )rœ   Úrs     r&   Úsystemctl_statusrª   Æ   s{   € ð	ÝŒNØ
+˜+ tÐ,ØØØð	
+ñ 
+ô 
+ˆð 45´<À9Ð3LÐ3L”—’Ñ Ô Ð. JøÐR[Ð[øÝð ð ð Øˆyˆyðøøøs   ‚A A Á
+AÁAr}   úhttpx.AsyncClientc              ƒ  óÂ   K  — t          t          ¦  «        }|dk    r|S 	 |                      t          › dd¬¦  «        ƒ d{V —† dS # t          $ r
+ |dk    rdn|cY S w xY w)z8systemctl dulu; kalau tidak tersedia, probe HTTP Ollama.Úactivez/api/versionrŸ   rQ   Nr|   r¤   )rª   r/   rv   r-   r   )r}   Ústs     r&   Ú
+ollama_statusr¯   Ó   s   è è € å	+Ñ	&Ô	&€BØ	ˆX‚~€~Øˆ	ð5ØjŠjJÐ4Ð4Ð4¸cˆjÑBÔBÐBÐBÐBÐBÐBÐBÐBØˆxøÝð 5ð 5ð 5Ø 9š_˜_ˆzˆz°"Ð4Ð4Ð4ð5øøøs    %A ÁAÁAÚpathr   ú
+int | Nonec                óŒ   — 	 t          |                      ¦   «                              ¦   «         ¦  «        S # t          $ r Y d S w xY wr‰   )r•   r   r   r   )r°   s    r&   Ú	_read_intr³   ß   sM   € ðÝ4—>’>Ñ#Ô#×)Ò)Ñ+Ô+Ñ,Ô,Ð,øÝð ð ð Øˆtˆtðøøøs   ‚25 µ
+AÁAÚAMDÚNVIDIAÚIntel)Ú0x1002Ú0x10deÚ0x8086Ú
+usage_rowsÚmodel_namesú	list[str]c                óª  ‡
+— d„ |D ¦   «         }t          ¦   «         }|D ]Þ}|sŒ|g}|                     d¦  «        r+|                     |dt          d¦  «         …         ¦  «         |D ]“}|| v r|                     |¦  «         | |         }||         dxx         |d         z
+  cc<   ||         dxx         |d         z
+  cc<   ||         dxx         |d         z
+  cc<   ||         dxx         |d         z
+  cc<   Œ”Œß|                      ¦   «         D ]Á\  }}||v rŒ
+|                     d¦  «        d	         Š
+ˆ
+fd
+„|D ¦   «         }t          |¦  «        dk    r{||d	                  }	|	dxx         |d         z
+  cc<   |	dxx         |d         z
+  cc<   |	dxx         |d         z
+  cc<   |	dxx         |d         z
+  cc<   |                     |¦  «         ŒÂ|S )uë   Peta rekap token_logs â†’ nama model Ollama.
+
+    - kecocokan persis (`llama3.2:3b`)
+    - log tanpa tag cocokkan ke `x:latest` (klien sering kirim `bge-m3`)
+    - log tanpa tag dengan base unik (mis. `llama3.2` â†’ `llama3.2:3b`)
+    c                ó   — i | ]
+}|d d d d dœ“ŒS )r   ©ÚreqsÚptÚctÚttr_   )r`   rš   s     r&   ú
+<dictcomp>zmerge_usage.<locals>.<dictcomp>ð   s&   € ÐPÐPÐP¸q˜Q a¨q¸Ð:Ð:ÐPÐPÐPr(   z:latestNrÀ   rÁ   rÂ   rÃ   ú:r   c                óV   •— g | ]%}|¯|                      d ¦  «        d         ‰k    ¯#|‘Œ&S )rÅ   r   )r   )r`   rš   Úbases     €r&   rd   zmerge_usage.<locals>.<listcomp>  s6   ø€ ÐIÐIÐIq¨1ÐI°·²¸±´¸a´ÀDÒ1HÐ1HÐ1HÐ1HÐ1Hr(   r   )ÚsetÚendswithrŠ   r„   Úaddrf   r   )rº   r»   ÚoutÚusedÚnameÚkeysÚkr©   ÚcandsÚarÇ   s             @r&   Úmerge_usagerÒ   é   s"  ø€ ð QÐPÀKÐPÑPÔP€CÝ‘U”U€Dàð 
++ð 
++ˆØð 	ØØˆvˆØ=Š=˜Ñ#Ô#ð 	1ØKŠK˜Ð.¥ I¡¤˜Ð.Ô/Ñ0Ô0Ð0Øð 	+ð 	+ˆAØJˆˆØ—’˜‘”Ø˜q”MØD”	˜&Ð!Ð!Ô! Q v¤YÑ.Ð!Ð!Ñ!ØD”	˜$” 1 T¤7Ñ*‘ØD”	˜$” 1 T¤7Ñ*‘ØD”	˜$” 1 T¤7Ñ*‘øð	+ð × Ò Ñ"Ô"ð ð ‰ˆˆ1Øˆ9ˆ9ØØwŠws‰|Œ|˜AŒˆØIÐIÐIÐI˜KÐIÑIÔIˆÝˆu‰:Œ:˜Š?ˆ?ØE˜!”H”
+ˆAØ
+ˆfˆIˆIŒI˜˜6œÑ"ˆIˆI‰IØ
+ˆdˆGˆGŒGq˜”wÑˆGˆG‰GØ
+ˆdˆGˆGŒGq˜”wÑˆGˆG‰GØ
+ˆdˆGˆGŒGq˜”wÑˆGˆG‰GØHŠHQ‰KŒKˆKøØ€Jr(   ú/sysÚrootú
+list[dict]c           
+     óö  — g }t          ¦   «         }t          | ¦  «        dz  dz  }|                     ¦   «         r,t          |                     d¦  «        ¦  «        D ]}t          j        d|j        ¦  «        sŒ|dz  }|                     ¦   «         sŒ8t          t          t          |dz                       d¦  «        ¦  «        ¦  «        d¦  «        }d}d}|ƒ| 
+                    t          |                     ¦   «         ¦  «        ¦  «         	 |d	z   
+                    ¦   «                              ¦   «         }n# t          $ r d}Y nw xY wt!          |d
+z  ¦  «        }t!          |dz  ¦  «        }	|	€|t!          |dz  ¦  «        }	t!          |dz  ¦  «        }
+|
+€|t!          |dz  ¦  «        }
+|€|€|	sŒYd
+}	 t"                               |dz   
+                    ¦   «                              ¦   «         d
+¦  «        }n# t          $ r Y nw xY w|dk    r|€|	sŒ»|pd}|r|› d|› d|j        › dn|› d|j        › d}
+|                     |
+||	r|
+pddz  nd|	r|	dz  nddœ¦  «         Œ
+t          | ¦  «        dz  dz  }|                     ¦   «         rðt          |                     d¦  «        ¦  «        D ]Í}t          |                     ¦   «         ¦  «        |v rŒ&t!          |d
+z  ¦  «        }t!          |dz  ¦  «        }	|€|	sŒO	 |d	z   
+                    ¦   «                              ¦   «         }n# t          $ r
+ |j        }Y nw xY wt!          |dz  ¦  «        }
+|                     |||	r|
+pddz  nd|	r|	dz  nddœ¦  «         ŒÎt)          j        d¦  «        rå	 t-          j        g d¢ddd¬¦  «        }|j                             ¦   «         D ]Ÿ}d„ |                     d¦  «        D ¦   «         }t7          |¦  «        dk    rŒ5	 |                     |d         t9          |d         ¦  «        t9          |d         ¦  «        t9          |d          ¦  «        dœ¦  «         Œ# t:          $ r Y Œœw xY wn# t          $ r Y nw xY w|S )!zÉDeteksi GPU: AMD/Intel via sysfs (DRM + hwmon), NVIDIA via nvidia-smi.
+
+    Aman dijalankan tanpa GPU (mengembalikan list kosong).
+    `root` bisa diganti untuk pengujian dengan pohon sysfs palsu.
+    ÚclassÚdrmzcard*zcard\d+ÚdeviceÚhwmonzhwmon*NrÍ   Úgpu_busy_percentÚmem_info_vram_totalÚmem_info_vram_usedr8   Úvendorrµ   ÚGPUú z (ú)r   é   )rÍ   ÚpctÚvram_used_mbÚ
+vram_total_mbú
+nvidia-smi)ræ   z9--query-gpu=name,utilization.gpu,memory.used,memory.totalz--format=csv,noheader,nounitsTé   r    c                ó6   — g | ]}|                      ¦   «         ‘ŒS r_   )r   )r`   Úps     r&   rd   zread_gpus.<locals>.<listcomp>o  s    € Ð<Ð<Ð< q˜Ÿš™œÐ<Ð<Ð<r(   ú,é   r   r£   )rÈ   r   r   ÚsortedÚglobÚreÚ	fullmatchrÍ   ÚnextÚiterrÊ   rz   Úresolver   r   r   r³   Ú_PCI_VENDORSrv   rŠ   ÚshutilÚwhichr¥   r¦   r¨   r   r   r„   r•   r˜   )rÔ   ÚgpusÚseen_hwrØ   ÚcardÚdevÚ	hwmon_dirrÍ   rã   Ú
+vram_totalÚ	vram_usedrÞ   rÇ   ÚfriendlyÚhwmon_classÚhwr©   r#   Úpartss                      r&   Ú	read_gpusr    sn  € ð €DÝ™œ€Gõ ˆt‰*Œ*wÑ
+ Ñ
+&€CØ
+‡z‚z|„|ñ *Ý˜3Ÿ8š8 GÑ,Ô,Ñ-Ô-ð )	ñ )	ˆDÝ”< 
+¨D¬IÑ6Ô6ð 
+ØØ˜‘/ˆCØ—:’:‘<”<ð 
+ØÝT¥&¨#°©-×)=Ò)=¸hÑ)GÔ)GÑ"HÔ"HÑIÔIÈ4ÑPÔPˆIØ#ˆDØ"ˆCØÐ$Ø—’C 	× 1Ò 1Ñ 3Ô 3Ñ4Ô4Ñ5Ô5Ð5ð Ø%¨Ñ.×9Ò9Ñ;Ô;×AÒAÑCÔCDDøÝ ð  ð  ð  ØDDDð øøøå 	Ð,>Ñ >Ñ?Ô?å" 3Ð)>Ñ#>Ñ?Ô?ˆJØÐ! iÐ&;Ý& yÐ3HÑ'HÑIÔI
+Ý! #Ð(<Ñ"<Ñ=Ô=ˆIØÐ  YÐ%:Ý% iÐ2FÑ&FÑGÔG	Øˆ|  °J ÙØˆFð
+Ý%×)Ò)¨3°©>×*DÒ*DÑ*FÔ*F×*LÒ*LÑ*NÔ*NÐPRÑSÔSøÝð 
+ð 
+ð 
+Øð
+øøøà˜Ò!Ð! c k¸* kÙØ=˜5ˆDØ;AÐ^˜&Ð7Ð7 4Ð7Ð7¨4¬9Ð7Ð7Ð7Ð7È$ÐG^ÐG^ÐRVÔR[ÐG^ÐG^ÐG^ˆHØKŠKà$ØØCMÐ$W Y ^°!¸Ñ$?Ð$?ÐSWØ>HÐ%R Z°7Ñ%:Ð%:Èdð	ð ñ
+ô 
+ð 
+ñ 
+õ t‘*”*˜wÑ&¨Ñ0€KØ×ÒÑÔð Ý˜×)Ò)¨(Ñ3Ô3Ñ4Ô4ð 	ð 	ˆBÝ2—:’:‘<”<Ñ Ô  GÐ+Ð+ØÝ˜BÐ!3Ñ3Ñ4Ô4ˆCÝ" 2Ð(=Ñ#=Ñ>Ô>ˆJØˆ{ :ˆ{Øð
+Ø˜V™×.Ò.Ñ0Ô0×6Ò6Ñ8Ô8øÝð 
+ð 
+ð 
+Ø”wð
+øøøå! "Ð';Ñ";Ñ<Ô<ˆIØKŠKà ØØCMÐ$W Y ^°!¸Ñ$?Ð$?ÐSWØ>HÐ%R Z°7Ñ%:Ð%:Èdð	ð ñ
+ô 
+ð 
+ð 
+õ „|LÑ!Ô!ð ð	Ý”ðð ð ð
+  $ØØð	ñ 	ô 	ˆAð œ×+Ò+Ñ-Ô-ð 
+ð 
+Ø<Ð<¨D¯JªJ°s©O¬OÐ<Ñ<Ô<Ýu‘:”: ’??Øð
+Ø—K’Kà$)¨!¤HÝ#& u¨Q¤x¡=¤=Ý,/°°a´©M¬MÝ-0°°q´©]¬]ð	ð ñô ð ð øõ "ð ð ð ØDðøøøð
+øõ ð 	ð 	ð 	ØˆDð	øøøð €Kso   Ä)D:Ä:E	ÅE	Æ9AG<Ç<
+H	ÈH	Ì)L,Ì,M Ì?M ÎA(Q) Ï>AQÑQ) Ñ
+Q%Ñ"Q) Ñ$Q%Ñ%Q) Ñ)
+Q6Ñ5Q6r	   c           	   ƒ  ó
+  K  — t          | ¦  «         t          j        ¦   «         }t          j        ¦   «         }t          j        d¦  «        }t          j        t          j        dd¦  «        ƒ d {V —†}|r-t          t          |¦  «        t          |¦  «        z  d¦  «        nd}t          j        t          ¦  «        ƒ d {V —†}t          j
+        ¦   «         }t          t          j        ¦   «         t          j        ¦   «         z
+  ¦  «        }t          j        t          j        ¦   «         ¦  «                             ¦   «         j        }	g }
+g }t+          j        d¬¦  «        4 ƒd {V —†}t          j        t1          |¦  «        t          j        t2          t4          ¦  «        ¦  «        ƒ d {V —†\  }
+}	 |                     t8          › d¦  «        ƒ d {V —†                     ¦   «                              d	g ¦  «        }
+n# t<          $ r Y nw xY w	 |                     t8          › d
+¦  «        ƒ d {V —†                     ¦   «                              d	g ¦  «        }n# t<          $ r Y nw xY wd d d ¦  «        ƒd {V —† n# 1 ƒd {V —†swxY w Y   t?          ¦   «         5 }|                      d¦  «         !                    ¦   «         }d d d ¦  «         n# 1 swxY w Y   d„ |D ¦   «         }d
+„ |
+D ¦   «         }tE          ||¦  «        }t          d„ | #                    ¦   «         D ¦   «         ¦  «        t          d„ | #                    ¦   «         D ¦   «         ¦  «        t          d„ | #                    ¦   «         D ¦   «         ¦  «        t          d„ | #                    ¦   «         D ¦   «         ¦  «        dœ}tI          i dt          j%        ¦   «         j&        “dt          j%        ¦   «         j'        “dtP          “dt          |dz  d¦  «        “dt          |	dz  d¦  «        “d|“dt          j)        ¦   «         “d|“d|“dd„ |D ¦   «         “d t          |j*        d!z  d"¦  «        t          |j+        d!z  d"¦  «        |j,        d#œ“d$t          |j*        d!z  d"¦  «        t          |j+        d!z  d"¦  «        |j,        d#œ“d%t          |j*        d!z  d¦  «        t          |j+        d!z  d¦  «        |j,        d#œ“d&|
+|t[          ¦   «         d'œ“d	|
+“d(|“d)|“d*|i¥¦  «        S )+Nr.   gš™™™™™É?Tr   g        g      @rQ   z	/api/tagsÚmodelsz/api/psa  SELECT model,
+                      COUNT(*) AS reqs,
+                      COALESCE(SUM(prompt_tokens), 0) AS pt,
+                      COALESCE(SUM(completion_tokens), 0) AS ct,
+                      COALESCE(SUM(total_tokens), 0) AS tt
+               FROM token_logs GROUP BY modelc                ó:   — i | ]}|d          t          |¦  «        “ŒS )Úmodel©rŒ   ©r`   r©   s     r&   rÄ   zoverview.<locals>.<dictcomp>ª  s$   € Ð4Ð4Ð4¨!!G”*d 1™gœgÐ4Ð4Ð4r(   c                óf   — g | ].}|                      d ¦  «        p|                      d¦  «        pd‘Œ/S )rÍ   r  r8   )rv   )r`   ra   s     r&   rd   zoverview.<locals>.<listcomp>«  s6   € ÐGÐGÐG¸Q1—5’5˜‘=”=Ð8 A§E¢E¨'¡N¤NÐ8°bÐGÐGÐGr(   c              3  ó&   K  — | ]}|d          V — Œ
+dS )rÀ   Nr_   ©r`   Úvs     r&   ú	<genexpr>zoverview.<locals>.<genexpr>®  s&   è è € Ð;Ð; !Af”IÐ;Ð;Ð;Ð;Ð;Ð;r(   c              3  ó&   K  — | ]}|d          V — Œ
+dS )rÁ   Nr_   r
+  s     r&   r  zoverview.<locals>.<genexpr>¯  ó&   è è € Ð7Ð7˜a!D”'Ð7Ð7Ð7Ð7Ð7Ð7r(   c              3  ó&   K  — | ]}|d          V — Œ
+dS )rÂ   Nr_   r
+  s     r&   r  zoverview.<locals>.<genexpr>°  r  r(   c              3  ó&   K  — | ]}|d          V — Œ
+dS )rÃ   Nr_   r
+  s     r&   r  zoverview.<locals>.<genexpr>±  r  r(   r¿   ÚhostnameÚkernelÚ
+panel_versionÚuptime_hi  Úpanel_rss_mbrâ   Úcpu_pctÚ	cpu_coresÚcoresrö   Úloadc                ó.   — g | ]}t          |d ¦  «        ‘ŒS )rç   )Úround)r`   Úxs     r&   rd   zoverview.<locals>.<listcomp>¿  s    € Ð/Ð/Ð/ Q•U˜1˜a‘[”[Ð/Ð/Ð/r(   Úmemg    eÍÍArç   )Úused_gbÚtotal_gbrã   ÚswapÚdiskÚservices)r0   r2   ÚgatewayÚloadedÚtoken_usageÚtoken_total).ry   ÚpsutilÚvirtual_memoryÚswap_memoryÚ
+disk_usageÚasyncioÚ	to_threadÚcpu_percentr  Úsumr„   r  r    Ú
+getloadavgr•   re   Ú	boot_timeÚProcessÚgetpidÚmemory_infoÚrssÚhttpxÚAsyncClientÚgatherr¯   rª   r1   rv   r-   r   r   rY   r[   ÚfetchallrÒ   Úvaluesr	   ÚunameÚnodenameÚreleaseÚ
+PANEL_VERSIONÚ	cpu_countrÌ   ÚtotalÚpercentÚ_gateway_status)rn   r  ÚswpÚdskr  r  rö   r  Úuptime_sÚ	panel_rssÚtagsr$  r}   Ú	ollama_stÚzeroclaw_strX   Úrowsrº   r»   Ú	usage_mapÚtotalss                        r&   ÚoverviewrL  ƒ  sM  è è € ÝÑÔÐå
+Ô
+Ñ
+!Ô
+!€CÝ
+Ô
+Ñ
+Ô
+€CÝ
+Ô
+˜CÑ
+ Ô
+ €CåÔ#¥FÔ$6¸¸TÑBÔBÐBÐBÐBÐBÐBÐB€EØ38ÐAe•C˜‘J”J¥ U¡¤Ñ+¨QÑ/Ô/Ð/¸c€GÝÔ"¥9Ñ-Ô-Ð-Ð-Ð-Ð-Ð-Ð-€DÝ
+Œ=‰?Œ?€DÝ•4”9‘;”;¥Ô!1Ñ!3Ô!3Ñ3Ñ4Ô4€HÝ”rœy™{œ{Ñ+Ô+×7Ò7Ñ9Ô9Ô=€Ià€DØ€FÝÔ ¨Ð-Ñ-Ô-ð ð ð ð ð ð ð °Ý'.¤~Ý˜&Ñ!Ô!ÝÔÕ.µ
+Ñ>Ô>ñ(
+ô (
+ð "
+ð "
+ð "
+ð "
+ð "
+ð "
+Ñˆ	;ð	Ø Ÿ*š*­
+Ð%=Ð%=Ð%=Ñ>Ô>Ð>Ð>Ð>Ð>Ð>Ð>×DÒDÑFÔF×JÒJÈ8ÐUWÑXÔXˆDˆDøÝð 	ð 	ð 	ØˆDð	øøøð	Ø"ŸJšJ­*Ð'=Ð'=Ð'=Ñ>Ô>Ð>Ð>Ð>Ð>Ð>Ð>×DÒDÑFÔF×JÒJÈ8ÐUWÑXÔXˆFˆFøÝð 	ð 	ð 	ØˆDð	øøøðð ð ñ ô ð ð ð ð ð ð ð ð ð ð ð ð ð ð ð ð ð ð øøøð ð ð ð õ 
+‰Œð Ø|Š|ð
+1ñ
+ô 
+÷ Š(‰*Œ*ð 	
+ðð ð ñ ô ð ð ð ð ð ð øøøð ð ð ð ð 5Ð4¨tÐ4Ñ4Ô4€JØGÐGÀ$ÐGÑGÔG€KÝ˜J¨Ñ4Ô4€IåÐ;Ð; z×'8Ò'8Ñ':Ô':Ð;Ñ;Ô;Ñ;Ô;ÝÐ7Ð7 :×#4Ò#4Ñ#6Ô#6Ð7Ñ7Ô7Ñ7Ô7ÝÐ7Ð7 :×#4Ò#4Ñ#6Ô#6Ð7Ñ7Ô7Ñ7Ô7ÝÐ7Ð7 :×#4Ò#4Ñ#6Ô#6Ð7Ñ7Ô7Ñ7Ô7ð	ð €Fõ ð#	
+Øœ™
+œ
+Ô+ð#	
+à•b”h‘j”jÔ(ð#	
+ð 
+]ð#	
+ð 
+˜h¨™o¨qÑ1Ô1ð	#	
+ð
+ 
+E )¨gÑ"5°qÑ9Ô9ð#	
+ð 
+wð
+#	
+ð 
+Ô)Ñ+Ô+ð#	
+ð 
+Uð#	
+ð 
+Dð#	
+ð 
+Ð/Ð/¨$Ð/Ñ/Ô/ð#	
+ð 
+Ý  ¤¨C¡°Ñ3Ô3Ý! #¤)¨c¡/°1Ñ5Ô5Ø”{ðð ð#	
+ð  
+Ý  ¤¨C¡°Ñ3Ô3Ý! #¤)¨c¡/°1Ñ5Ô5Ø”{ðð ð!#	
+ð* 
+Ý  ¤¨C¡°Ñ3Ô3Ý! #¤)¨c¡/°1Ñ5Ô5Ø”{ðð ð+#	
+ð4 
+Ø#Ø'Ý*Ñ,Ô,ðð ð5#	
+ð> 
+dð?#	
+ð@ 
+fðA#	
+ðB 
+˜9ðC#	
+ðD 
+˜6ðE#	
+ð #	
+ñ%ô %ð %so   Å$A	I5Æ.A	G8Ç7I5Ç8
+HÈI5ÈHÈI5È	A	IÉI5É
+I ÉI5ÉI É I5É5
+I?ÊI?Ê(KËKËKr   c              ƒ  ód   K  — t          t          dz                       d¬¦  «        ddi¬¦  «        S )Nz
+index.htmlzutf-8)Úencodingz
+Cache-Controlzno-store)Úheaders)r   Ú
+STATIC_DIRr   rx   s    r&   ÚindexrQ  ß  s>   è è € åÝ	lÑ	"×-Ò-°wÐ-Ñ?Ô?Ø  *Ð-ðñ ô ð r(   c              ƒ  óp  K  — t          | ¦  «        ƒ d {V —†}|                     d¦  «        |                     d¦  «        }}t          |t          ¦  «        r|rt          |t          ¦  «        r|st	          dd¬¦  «        ‚t          | ¦  «        }t
+          |¦  «        rt	          dd¬¦  «        ‚t          j        |t          ¦  «        ot          j        |t          ¦  «        }|s:t          |¦  «         t          j
+        d¦  «        ƒ d {V —† t	          d	d
+¬¦  «        ‚t                               |d ¦  «         t          j        d¦  «        }t#          j        ¦   «         t$          z   t&          |<   t)          dd
+i¦  «        }|                     t,          |d
+d| j        j        dk    t$          ¬¦  «         |S )NÚusernameÚpasswordrŽ   z!Username dan password wajib diisirr   é­  z)Terlalu banyak percobaan, coba lagi nantig333333Ó?rp   zUsername atau password salahé   ÚokTÚlaxÚhttps)ÚhttponlyÚsamesiteÚsecureÚmax_age)r“   rv   r‘   rz   r   r   r‡   ÚsecretsÚcompare_digestr)   r+   r‹   r+  ÚsleeprM   rg   Ú	token_hexre   ÚSESSION_TTLrL   r	   Ú
+set_cookierw   ÚurlÚscheme)rn   r’   rS  rT  r€   rW  ri   Úress           r&   Úloginrg  ç  sÁ  è è € Ý˜7Ñ#Ô#Ð#Ð#Ð#Ð#Ð#Ð#€DØŸš *Ñ-Ô-¨t¯xªx¸
+Ñ/CÔ/Cˆh€HÝh¥Ñ$Ô$ð Y¨Hð Y½JÀxÕQTÑ<UÔ<Uð YÐ]eð YÝ¨Ð4WÐXÑXÔXÐXå	7Ñ	Ô	€BÝRÑÔð aÝ¨Ð4_Ð`Ñ`Ô`Ð`Ý	Ô	 ­*Ñ	5Ô	5ð 
+½'Ô:PØ•*ñ;ô ;€Bð ð TÝ2‰ŒˆÝŒm˜CÑ Ô Ð Ð Ð Ð Ð Ð Ð Ý¨Ð4RÐSÑSÔSÐSÝ‡O‚OB˜ÑÔÐåÔ˜bÑ!Ô!€EÝ”i‘k”k¥KÑ/…HˆUOÝ
+˜˜d|Ñ
+$Ô
+$€CØ‡N‚NÝØ
+ØØØŒ{Ô! WÒ,Ýð
+ ñ ô ð ð €Jr(   c              ƒ  óÒ   K  — t                                | j                             t          d¦  «        d ¦  «         t          ddi¦  «        }|                     t          ¦  «         |S )Nr8   rW  T)rL   rg   ru   rv   rw   r	   Ú
+delete_cookie)rn   rf  s     r&   Úlogoutrj    sV   è è € Ý‡L‚L”×$Ò$¥[°"Ñ5Ô5°tÑ<Ô<Ð<Ý
+˜˜d|Ñ
+$Ô
+$€CØ×Ò•kÑ"Ô"Ð"Ø€Jr(   c              ƒ  óð   K  — t          | ¦  «         t          ¦   «         5 }|                     d¦  «                             ¦   «         }d d d ¦  «         n# 1 swxY w Y   t	          d„ |D ¦   «         ¦  «        S )Nz'SELECT * FROM api_keys ORDER BY id DESCc                ó,   — g | ]}t          |¦  «        ‘ŒS r_   r  r  s     r&   rd   zlist_keys.<locals>.<listcomp>  s   € Ð/Ð/Ð/ Q˜a™œÐ/Ð/Ð/r(   )ry   rY   r[   r8  r	   )rn   rX   rI  s      r&   Ú	list_keysrm    s»   è è € ÝÑÔÐÝ	‰Œð RØ|Š|ÐEÑFÔF×OÒOÑQÔQˆðRð Rð Rñ Rô Rð Rð Rð Rð Rð Rð Røøøð Rð Rð Rð RåÐ/Ð/¨$Ð/Ñ/Ô/Ñ0Ô0Ð0s    (AÁAÁAc              ƒ  óô  K  — t          | ¦  «         t          | ¦  «        ƒ d {V —†}|                     d¦  «        }t          |t          ¦  «        r9|                     ¦   «         r%t
+          |                     ¦   «         ¦  «        dk    rt          dd¬¦  «        ‚t          t          j
+        d¦  «        z   }t          ¦   «         5 }|                     d|                     ¦   «         |t          |                     d¦  «        ¦  «        t          |                     d	¦  «        ¦  «        t          t          j        ¦   «         ¦  «        f¦  «         d d d ¦  «         n# 1 swxY w Y   t!          d
+|dœ¦  «        S )NrÍ   é@   rŽ   z'Nama key wajib diisi (maks 64 karakter)rr   é   zlINSERT INTO api_keys (name, key, token_limit, max_per_req, created_at)
+               VALUES (?, ?, ?, ?, ?)Útoken_limitÚmax_per_reqT)rW  r$   )ry   r“   rv   r‘   rz   r   r„   r   Ú
+KEY_PREFIXr^  ra  rY   r[   r›   r•   re   r	   )rn   r’   rÍ   Únew_keyrX   s        r&   Ú
+create_keyru    s  è è € ÝÑÔÐÝ˜7Ñ#Ô#Ð#Ð#Ð#Ð#Ð#Ð#€DØ8Š8FÑÔ€DÝdCÑ Ô ð _¨¯
+ª
+©¬ð _½¸D¿JºJ¹L¼LÑ8IÔ8IÈBÒ8NÐ8NÝ¨Ð4]Ð^Ñ^Ô^Ð^Ý7Ô,¨RÑ0Ô0Ñ0€GÝ	‰Œð 
+ØŠð
+)ð —
+’
+‘”ØÝ˜Ÿš Ñ/Ô/Ñ0Ô0Ý˜Ÿš Ñ/Ô/Ñ0Ô0Ý•D”I‘K”KÑ Ô ð
+ñ
+	
+ô 
+	
+ð 
+	
+ð
+ð 
+ð 
+ñ 
+ô 
+ð 
+ð 
+ð 
+ð 
+ð 
+ð 
+øøøð 
+ð 
+ð 
+ð 
+õ ˜t¨GÐ4Ð4Ñ5Ô5Ð5s   ÃBEÅE!Å$E!c              ƒ  ó,  K  — t          | ¦  «         t          | j        d         ¦  «        }t          ¦   «         5 }|                     d|f¦  «        }d d d ¦  «         n# 1 swxY w Y   |j        dk    rt
+          dd¬¦  «        ‚t          ddi¦  «        S )	NÚkidz0UPDATE api_keys SET used_tokens = 0 WHERE id = ?r   é”  úAPI key tidak ditemukanrr   rW  T©ry   r•   Úpath_paramsrY   r[   Úrowcountr   r	   ©rn   rw  rX   Úcurs       r&   Ú	reset_keyr  .  sß   è è € ÝÑÔÐÝ
+
+ˆgÔ! %Ô(Ñ
+)Ô
+)€CÝ	‰Œð WØlŠlÐMÐPSÈvÑVÔVˆðWð Wð Wñ Wô Wð Wð Wð Wð Wð Wð Wøøøð Wð Wð Wð Wà
+„|qÒÐÝ¨Ð4MÐNÑNÔNÐNÝ˜˜t˜Ñ%Ô%Ð%ó   ºAÁA"Á%A"c              ƒ  ó,  K  — t          | ¦  «         t          | j        d         ¦  «        }t          ¦   «         5 }|                     d|f¦  «        }d d d ¦  «         n# 1 swxY w Y   |j        dk    rt
+          dd¬¦  «        ‚t          ddi¦  «        S )	Nrw  z!DELETE FROM api_keys WHERE id = ?r   rx  ry  rr   rW  Trz  r}  s       r&   Ú
+delete_keyr‚  8  sÞ   è è € ÝÑÔÐÝ
+
+ˆgÔ! %Ô(Ñ
+)Ô
+)€CÝ	‰Œð HØlŠlÐ>ÀÀÑGÔGˆðHð Hð Hñ Hô Hð Hð Hð Hð Hð Hð Høøøð Hð Hð Hð Hà
+„|qÒÐÝ¨Ð4MÐNÑNÔNÐNÝ˜˜t˜Ñ%Ô%Ð%r€  Ú
+authorizationúsqlite3.Rowc                ó$  — |                       ¦   «                              d¦  «        r| dd …                              ¦   «         }n|                      ¦   «         }|st          dd¬¦  «        ‚t	          ¦   «         5 }|                     d|f¦  «                             ¦   «         }d d d ¦  «         n# 1 swxY w Y   |st          dd¬¦  «        ‚|d	         d
+k    r6|d         |d	         k    r$t          dd
+|d         › d|d	         › d¬¦  «        ‚|S )Núbearer é   rp   z5API key diperlukan (Authorization: Bearer sk-den-...)rr   ú3SELECT * FROM api_keys WHERE key = ? AND active = 1i“  z!API key tidak valid atau nonaktifrq  r   Úused_tokensrU  úKuota token habis (r.   rá   )Úlowerr   r   r   rY   r[   Úfetchone©rƒ  ri   rX   Úrows       r&   Úv1_authr  E  s~  € Ø×ÒÑÔ×'Ò'¨	Ñ2Ô2ð &Ø˜a˜b˜bÔ!×'Ò'Ñ)Ô)ˆˆà×#Ò#Ñ%Ô%ˆØð 
+ÝØØJð
+ñ 
+ô 
+ð 	
+õ 
+‰Œð ØlŠlØAÀEÀ8ñ
+ô 
+ç
+Š(‰*Œ*ð 	ðð ð ñ ô ð ð ð ð ð ð øøøð ð ð ð ð ð YÝ¨Ð4WÐXÑXÔXÐXØ
+ˆ=Ô˜AÒÐ # mÔ"4¸¸MÔ8JÒ"JÐ"JÝØØS¨¨]Ô);ÐSÐS¸cÀ-Ô>PÐSÐSÐSð
+ñ 
+ô 
+ð 	
+ð €Js   Á:*B0Â0B4Â7B4r  Úkey_idrÁ   rÂ   c           
+     óR  — t          |pd¦  «        t          |pd¦  «        }}||z   }t          ¦   «         5 }|                     d| pd||||t          t          j        ¦   «         ¦  «        f¦  «         |r|r|                     d||f¦  «         d d d ¦  «         d S # 1 swxY w Y   d S )Nr   zžINSERT INTO token_logs
+               (model, api_key_id, prompt_tokens, completion_tokens, total_tokens, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)r|   z>UPDATE api_keys SET used_tokens = used_tokens + ? WHERE id = ?)r•   rY   r[   re   )r  r  rÁ   rÂ   rÃ   rX   s         r&   Ú
+record_tokensr’  ]  s  € Ý
+q‰\Œ\3˜r˜w Q™<œ<ˆ€BØ	ˆb‰€BÝ	‰Œð ØŠð
+,ð Ð
+i ¨¨R°µS½¼¹¼Ñ5EÔ5EÐFñ		
+ô 	
+ð 	
+ð ð 	bð 	ØLŠLØPØVñ
+ô 
+ð 
+ðð ð ñ ô ð ð ð ð ð ð ð øøøð ð ð ð ð ð s   ¶ABÂB Â#B úsqlite3.Row | Nonec                óî  — | sdS |                       ¦   «                              d¦  «        r| dd…                              ¦   «         n|                      ¦   «         }|sdS t          ¦   «         5 }|                     d|f¦  «                             ¦   «         }ddd¦  «         n# 1 swxY w Y   |sdS |d         dk    r6|d         |d         k    r$t
+          dd	|d         › d
+|d         › d¬¦  «        ‚|S )
+a  API key BERSIFAT OPSIONAL di gerbang 11434.
+
+    Bila dikirim dan valid: pemakaian diatribusikan ke key + kuota diberlakukan.
+    Bila tidak ada / tidak valid: diperlakukan seperti Ollama polos (tanpa kuota)
+    agar klien lama (Virtual Office, dll) tetap jalan tanpa perubahan.
+    Nr†  r‡  rˆ  rq  r   r‰  rU  rŠ  r.   rá   rr   )r‹  r   r   rY   r[   rŒ  r   r  s       r&   Ú
+maybe_authr•  n  sh  € ð ð Øˆtð ×ÒÑ Ô ×+Ò+¨IÑ6Ô6ð	#ˆ
+abbÔ×ÒÑ!Ô!Ð!à
+×
+ Ò
+ Ñ
+"Ô
+"ð 
+ð
+ ð ØˆtÝ	‰Œð ØlŠlØAÀEÀ8ñ
+ô 
+ç
+Š(‰*Œ*ð 	ðð ð ñ ô ð ð ð ð ð ð øøøð ð ð ð ð ð ØˆtØ
+ˆ=Ô˜AÒÐ # mÔ"4¸¸MÔ8JÒ"JÐ"JÝØØS¨¨]Ô);ÐSÐS¸cÀ-Ô>PÐSÐSÐSð
+ñ 
+ô 
+ð 	
+ð €Js   Á.*B$Â$B(Â+B(c              ƒ  ó¸  K  — t          | j                             dd¦  «        ¦  «         t          j        d¬¦  «        4 ƒd {V —†}	 |                     t
+          › d¦  «        ƒ d {V —†}n$# t          j        $ r t          dd¬¦  «        ‚w xY w	 d d d ¦  «        ƒd {V —† n# 1 ƒd {V —†swxY w Y   t          | 	                    ¦   «         |j
+        ¬	¦  «        S )
+Nrƒ  r8   g      @rQ   ú
+/v1/modelséö  úOllama tidak terjangkaurr   ©rs   )r  rO  rv   r5  r6  r-   Ú	HTTPErrorr   r	   r   rs   )rn   r}   r©   s      r&   Ú	v1_modelsrœ  Œ  s•  è è € ÝˆGŒO×Ò °Ñ4Ô4Ñ5Ô5Ð5ÝÔ ¨Ð-Ñ-Ô-ð Sð Sð Sð Sð Sð Sð S°ð	SØ—j’j¥JÐ!:Ð!:Ð!:Ñ;Ô;Ð;Ð;Ð;Ð;Ð;Ð;ˆAˆAøÝŒð 	Sð 	Sð 	SÝ¨CÐ8QÐRÑRÔRÐRð	Søøøð 
+ðSð Sð Sñ Sô Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Sð Søøøð Sð Sð Sð Sõ
+ ˜Ÿš™œ¨a¬mÐ<Ñ<Ô<Ð<s*   ÁB#Á#A,Á+B#Á,!B
+Â
+B#Â#
+B-Â0B-r
+   c           	   ƒ  ó  ‡	‡
+‡‡K  — t          | j                             dd¦  «        ¦  «        Š
+t          | ¦  «        ƒ d {V —†}‰
+d         dk    rqt	          |                     d¦  «        t          ‰
+d         ¦  «        ¦  «        pt          ‰
+d         ¦  «        }t
+          |t          ‰
+d         ¦  «        ¦  «        |d<   |                     dd¦  «        pdŠt          |                     d¦  «        ¦  «        }|rd	|                     d
+i ¦  «        d<   t          j
+        t          j        dd
+¬¦  «        ¬¦  «        Š		 ‰	                     dt          › d|¬¦  «        }‰	                     |d	¬¦  «        ƒ d {V —†Šn># t          j        $ r, ‰	                     ¦   «         ƒ d {V —† t#          dd¬¦  «        ‚w xY w|s+‰                     ¦   «         ƒ d {V —†}‰                     ¦   «         ƒ d {V —† ‰	                     ¦   «         ƒ d {V —† 	 t'          j        |¦  «        }n,# t*          $ r t-          dddii‰j        pd¬¦  «        cY S w xY wt1          |t2          ¦  «        rpt1          |                     d¦  «        t2          ¦  «        rH|d         }t5          ‰‰
+d         |                     dd¦  «        |                     dd¦  «        ¦  «         t-          |‰j        ¬¦  «        S ˆ	ˆ
+ˆˆfd„}t7           |¦   «         d ¬!¦  «        S )"Nrƒ  r8   rr  r   Ú
+max_tokensr  r|   ÚstreamTÚstream_optionsÚ
+include_usageg     €f@ç      $@©rT   rQ   ÚPOSTrI   )r   ©rŸ  r˜  r™  rr   ÚerrorÚmessagezRespons upstream tidak validrš  ÚusageÚidÚ
+prompt_tokensÚcompletion_tokensc            
+    ó¾  •K  — 	 ‰                      ¦   «         2 3 d {V —†} |                      d¦  «        rž| dk    r˜	 t          j        | dd …         ¦  «        }|                     d¦  «        }t          |t          ¦  «        r@t          ‰‰d         |                     dd¦  «        |                     dd¦  «        ¦  «         n# t          $ r Y nw xY w| d	z    	                    ¦   «         W V — ŒÕ6 	 ‰ 
+                    ¦   «         ƒ d {V —† ‰ 
+                    ¦   «         ƒ d {V —† d S # ‰ 
+                    ¦   «         ƒ d {V —† ‰ 
+                    ¦   «         ƒ d {V —† w xY w)
+Nzdata: zdata: [DONE]é   r¨  r©  rª  r   r«  ú
+)Úaiter_linesr   r   Úloadsrv   r‘   rŒ   r’  r   ÚencodeÚaclose)r#   ÚchunkÚur}   Úkrowr  Úupstreams      €€€€r&   Úgenzv1_chat.<locals>.genÁ  s¾  øè è € ð	"Ø&×2Ò2Ñ4Ô4ð 
+-ð 
+-ð 
+-ð 
+-ð 
+-ð 
+-ð 
+-dØ—?’? 8Ñ,Ô,ð °¸Ò1GÐ1GðÝ $¤
+¨4°°°¬8Ñ 4Ô 4˜Ø!ŸIšI gÑ.Ô.˜Ý% a­Ñ.Ô.ð Ý)Ø %Ø $ T¤
+Ø !§¢ o°qÑ 9Ô 9Ø !§¢Ð&9¸1Ñ =Ô =ñ	ô ð øøõ %ð ð ð Ø˜ðøøøà˜d‘{×*Ò*Ñ,Ô,Ð,Ð,Ð,Ð,Ð,ð 5Ð4ð  —/’/Ñ#Ô#Ð#Ð#Ð#Ð#Ð#Ð#Ð#Ø—-’-‘/”/Ð!Ð!Ð!Ð!Ð!Ð!Ð!Ð!Ð!øð —/’/Ñ#Ô#Ð#Ð#Ð#Ð#Ð#Ð#Ð#Ø—-’-‘/”/Ð!Ð!Ð!Ð!Ð!Ð!Ð!Ð!øøøs9   …D& ™C.ŸD& ¼BCÃD& Ã
+CÃ
+D& ÃCÃD& Ä&6Eztext/event-stream)Ú
+media_type)r  rO  rv   r“   r›   r•   Úminrk   r"   r5  r6  ÚTimeoutÚ
+build_requestr-   Úsendr›  r²  r   Úareadr   r°  r   r	   rs   r‘   rŒ   r’  r   )
+rn   ÚpayloadÚreq_maxrŸ  Úupstream_reqr’   Údatar´  r·  r}   rµ  r  r¶  s
+            @@@@r&   Úv1_chatrÂ  –  s’  øøøøè è € Ý7”?×&Ò& ¸Ñ;Ô;Ñ<Ô<€DÝ˜gÑ&Ô&Ð&Ð&Ð&Ð&Ð&Ð&€GàˆMÔ˜QÒÐÝ˜'Ÿ+š+ lÑ3Ô3µS¸¸mÔ9LÑ5MÔ5MÑNÔNð 
+ÕRUØÔñS
+ô S
+ˆõ !$ G­S°°mÔ1DÑ-EÔ-EÑ FÔ FˆÑàKŠK˜ Ñ$Ô$Ð1¨	€EÝ
+'—+’+˜hÑ'Ô'Ñ
+(Ô
+(€FØ
+ð IØDHˆ×ÒÐ+¨RÑ0Ô0°ÑAå
+Ô
+¥u¤}°UÀDÐ'IÑ'IÔ'IÐ
+JÑ
+JÔ
+J€FðOØ×+Ò+Ø•zÐ7Ð7Ð7¸gð ,ñ 
+ô 
+ˆð  Ÿš \¸$˜Ñ?Ô?Ð?Ð?Ð?Ð?Ð?Ð?ˆˆøÝŒ?ð Oð Oð OØmŠm‰oŒoÐÐÐÐÐÐÐÝ¨Ð4MÐNÑNÔNÐNðOøøøð ñ DØ—^’^Ñ%Ô%Ð%Ð%Ð%Ð%Ð%Ð%ˆØoŠoÑÔÐÐÐÐÐÐÐØmŠm‰oŒoÐÐÐÐÐÐÐð	Ý”:˜dÑ#Ô#ˆDˆDøÝð 	ð 	ð 	ÝØ˜9Ð&DÐEÐFØ$Ô0Ð7°Cðñ ô ð 
+ð 
+ð 
+ð	øøøõ
+ dDÑ!Ô!ð 	¥j°·²¸'Ñ1BÔ1BÅDÑ&IÔ&Ið 	ØW”
+ˆAÝØt˜D”z 1§5¢5¨¸!Ñ#<Ô#<¸a¿eºeÐDWÐYZÑ>[Ô>[ñ
+ô 
+ð 
+õ ˜D¨hÔ.BÐCÑCÔCÐCð"ð "ð "ð "ð "ð "ð "ð "õ* ˜S˜S™UœUÐ/BÐCÑCÔCÐCs   Å =E> Å>;F9ÈH# È#&IÉIc                  ó2   — e Zd ZdZdd„Zdd„Zdd„Zdd„ZdS )Ú
+_UsageSnifferzØEkstrak metrik token dari stream respons Ollama (NDJSON & SSE).
+
+    Respons native Ollama: baris JSON {"done": true, "prompt_eval_count",
+    "eval_count"}. Respons OpenAI-compat: chunk berisi {"usage": {...}}.
+    r  rz   r  r±   r   r   c                óB   — |pd| _         || _        d| _        d| _        d S )Nr|   r(   F)r  r  Ú_bufÚ_logged)Úselfr  r  s      r&   Ú__init__z_UsageSniffer.__init__ã  s'   € ØÐ'˜iˆŒ
+ØˆŒØˆŒ	ØˆŒˆˆr(   r³  Úbytesc                ó.  — | j         rd S | xj        |z
+  c_        d| j        v rQ| j                             dd¦  «        \  }| _        |                      |¦  «         | j         r	d| _        d S d| j        v °Qt	          | j        ¦  «        dk    r	d| _        d S d S )Nó   
+r   r(   i  @ )rÇ  rÆ  r   Ú_handler„   )rÈ  r³  r#   s      r&   Úfeedz_UsageSniffer.feedé  s¨   € ØŒ<ð 	ØˆFØˆ	Œ	UÑˆ	Œ	Øt”yÐ Ð Ø"œiŸošo¨e°QÑ7Ô7‰OˆD$”)ØLŠL˜ÑÔÐØŒ|ð 
+Ø”	Øð t”yÐ Ð õ ˆtŒy‰>Œ>˜OÒ+Ð+ØˆDŒIˆIˆIð ,Ð+r(   c                ól   — | j         s*| j        r%|                      | j        ¦  «         d| _        d S d S d S )Nr(   )rÇ  rÆ  rÍ  ©rÈ  s    r&   Úflushz_UsageSniffer.flushö  sH   € ØŒ|ð 	 ¤	ð 	ØLŠL˜œÑ#Ô#Ð#ØˆDŒIˆIˆIð	ð 	ð 	ð 	r(   r#   c                ó‚  — |                      ¦   «         }|sd S |                     d¦  «        r|dd …                               ¦   «         }|dv rd S 	 t          j        |¦  «        }n# t          $ r Y d S w xY wt          |t          ¦  «        sd S d x}}|                     d¦  «        }t          |t          ¦  «        rIt          |                     d¦  «        pd¦  «        }t          |                     d¦  «        pd¦  «        }n_|                     d¦  «        d	u rHt          |                     d
+¦  «        pd¦  «        }t          |                     d¦  «        pd¦  «        }|€d S d	| _	        	 t          t          |                     d¦  «        p| j        ¦  «        | j
+        ||¦  «         d S # t          $ r Y d S w xY w)
+Ns   data:é   )r(   s   [DONE]r¨  rª  r   r«  ÚdoneTÚprompt_eval_countÚ
+eval_countr  )r   r   r   r°  r   r‘   rŒ   rv   r•   rÇ  r’  rz   r  r  )rÈ  r#   ÚsÚobjrÁ   rÂ   r´  s          r&   rÍ  z_UsageSniffer._handleû  sÐ  € ØJŠJ‰LŒLˆØð 	ØˆFØ<Š<˜Ñ!Ô!ð 	Ø!""”—’‘
+”
+ˆAØÐ Ð Ð ØˆFð	Ý”*˜Q‘-”-ˆCˆCøÝð 	ð 	ð 	ØˆFˆFð	øøøå˜#tÑ$Ô$ð 	ØˆFØˆˆˆRØGŠGGÑÔˆÝaÑÔð 	1ÝQ—U’U˜?Ñ+Ô+Ð0¨qÑ1Ô1ˆBÝQ—U’UÐ.Ñ/Ô/Ð4°1Ñ5Ô5ˆBˆBØ
+WŠWV‰_Œ_ Ð
+$Ð
+$ÝS—W’WÐ0Ñ1Ô1Ð6°QÑ7Ô7ˆBÝS—W’W˜\Ñ*Ô*Ð/¨aÑ0Ô0ˆBØ
+ˆ:ØˆFØˆŒð	Ý#˜cŸgšg gÑ.Ô.Ð<°$´*Ñ=Ô=¸t¼{ÈBÐPRÑSÔSÐSÐSÐSøÝð 	ð 	ð 	ØˆDˆDð	øøøs$   ÁA& Á&
+A4Á3A4Å0>F0 Æ0
+F>Æ=F>N)r  rz   r  r±   r   r   )r³  rÊ  r   r   ©r   r   )r#   rÊ  r   r   )Ú__name__Ú
+__module__Ú__qualname__Ú__doc__rÉ  rÎ  rÑ  rÍ  r_   r(   r&   rÄ  rÄ  Ü  sn   € € € € € ðð ðð ð ð ðð ð ð ðð ð ð ð
+ð ð ð ð ð r(   rÄ  c              ƒ  ó¦  ‡
+‡‡K  — d}	 t          | j                             d¦  «        ¦  «        }n6# t          $ r)}t	          dd|j        ii|j        ¬¦  «        cY d}~S d}~ww xY w|                      ¦   «         ƒ d{V —†}| j        j	        }t          | j        j        ¦  «        }|dv r“|r‘	 t          j
+        |¦  «        }|                     d¦  «        rV|                     di ¦  «        }|                     d	¦  «        s+d
+|d	<   t          j        |¦  «                             ¦   «         }n# t"          $ r Y nw xY wd}|rD|t$          v r;	 t          j
+        |¦  «                             d¦  «        pd}n# t"          $ r Y nw xY wt&          › |› |rd
+|› ndz   }	d„ | j                             ¦   «         D ¦   «         }
+t+          j        t+          j        dd¬¦  «        ¬¦  «        Š
+	 ‰
+                     ‰
+                     | j        |	|
+|¬¦  «        d
+¬¦  «        ƒ d{V —†ŠnD# t*          j        $ r2 ‰
+                     ¦   «         ƒ d{V —† t	          dddiid¬¦  «        cY S w xY w|t$          v rt;          ||r|d         nd¦  «        ndŠˆ
+ˆˆfd„}d„ ‰j                             ¦   «         D ¦   «         }t=           |¦   «         ‰j        |¬¦  «        S )zFTeruskan SEMUA permintaan ke Ollama asli; catat token bila ada metrik.Nrƒ  r¦  r§  rš  )rI   rH   rŸ  r   r¡  Tr8   r  ú?c                ó€   — i | ];\  }}|                      ¦   «         t          v¯ |                      ¦   «         d k    ¯8||“Œ<S )r~   ©r‹  Ú_HOP_BY_HOP©r`   rÏ   r  s      r&   rÄ   z!gateway_proxy.<locals>.<dictcomp>:  sM   € ð ð ð áˆAˆqØ7Š7‰9Œ9KÐ'Ð'¨A¯GªG©I¬I¸Ò,?Ð,?ð 	
+ˆ1à,?Ð,?Ð,?r(   g     À‚@r¢  r£  rQ   )rO  Úcontentr¥  r™  r˜  r©  c                ó†  •K  — 	 ‰                      ¦   «         2 3 d {V —†} ‰‰                     | ¦  «         | W V — Œ$6 ‰‰                     ¦   «          ‰                     ¦   «         ƒ d {V —† ‰                     ¦   «         ƒ d {V —† d S # ‰                     ¦   «         ƒ d {V —† ‰                     ¦   «         ƒ d {V —† w xY wr‰   )Úaiter_bytesrÎ  rÑ  r²  )r³  r}   Úsnifferr¶  s    €€€r&   r·  zgateway_proxy.<locals>.genQ  s  øè è € ð		"Ø'×3Ò3Ñ5Ô5ð 
+ð 
+ð 
+ð 
+ð 
+ð 
+ð 
+eØÐ&Ø—L’L Ñ'Ô'Ð'Øð  6ð Ð"Ø—
+’
+‘”à—/’/Ñ#Ô#Ð#Ð#Ð#Ð#Ð#Ð#Ð#Ø—-’-‘/”/Ð!Ð!Ð!Ð!Ð!Ð!Ð!Ð!Ð!øð —/’/Ñ#Ô#Ð#Ð#Ð#Ð#Ð#Ð#Ð#Ø—-’-‘/”/Ð!Ð!Ð!Ð!Ð!Ð!Ð!Ð!øøøs   …B
+ ™=Ÿ5B
+ Â
+6C c                óP   — i | ]#\  }}|                      ¦   «         t          v¯ ||“Œ$S r_   rá  rã  s      r&   rÄ   z!gateway_proxy.<locals>.<dictcomp>]  s;   € ð ð ð áˆAˆqØ7Š7‰9Œ9KÐ'Ð'ð 	
+ˆ1à'Ð'Ð'r(   )rs   rO  )r•  rO  rv   r   r	   rt   rs   r’   rd  r°   rz   Úqueryr   r°  r"   Údumpsr±  r   Ú_GATEWAY_LOG_PATHSr-   rf   r5  r6  rº  r¼  r»  Úmethodr›  r²  rÄ  r   )rn   rµ  Úer’   r°   Úqsr¾  Úsor  rd  rO  r·  Úresp_headersr}   rç  r¶  s                @@@r&   Ú
+gateway_proxyrñ    s¸  øøøè è € à€DðYÝ˜'œ/×-Ò-¨oÑ>Ô>Ñ?Ô?ˆˆøÝð Yð Yð YÝ˜W y°!´(Ð&;Ð<È!Ì-ÐXÑXÔXÐXÐXÐXÐXÐXÐXøøøøðYøøøð —’‘”ÐÐÐÐÐÐ€DØŒ;Ô€DÝ	ˆWŒ[Ô
+Ñ	Ô	€Bð Ð:Ð:Ð:¸tÐ:ð	Ý”j Ñ&Ô&ˆGØ{Š{˜8Ñ$Ô$ð 
+8Ø×'Ò'Ð(8¸"Ñ=Ô=Ø—v’v˜oÑ.Ô.ð 8Ø*.BÑ'Ýœ: gÑ.Ô.×5Ò5Ñ7Ô7DøøÝð 	ð 	ð 	ØˆDð	øøøð 
+€EØð Õ*Ð*Ð*ð	Ý”J˜tÑ$Ô$×(Ò(¨Ñ1Ô1Ð7°RˆEˆEøÝð 	ð 	ð 	ØˆDð	øøøõ Ð
+˜Ð
+Ð
+¨rÐ#9 8 r 8 8 8°rÑ
+:€Cðð à”O×)Ò)Ñ+Ô+ðñ ô €Gõ
+ Ô
+¥u¤}°UÀDÐ'IÑ'IÔ'IÐ
+JÑ
+JÔ
+J€Fð	
+ØŸšØ× Ò  ¤°¸gÈtÐ ÑTÔTØð %ñ 
+ô 
+ð 
+ð 
+ð 
+ð 
+ð 
+ð 
+ˆˆøõ Œ?ð 
+ð 
+ð 
+ØmŠm‰oŒoÐÐÐÐÐÐÐÝØ
+yÐ";Ð<Ð=È3ð
+ñ 
+ô 
+ð 	
+ð 	
+ð 	
+ð
+øøøð Õ%Ð%Ð%õ 	e¨4Ð9˜T $œZ˜Z°TÑ:Ô:Ð:à
+ð ð
+"ð 
+"ð 
+"ð 
+"ð 
+"ð 
+"ð 
+"ðð àÔ$×*Ò*Ñ,Ô,ðñ ô €Lõ
+ ˜S˜S™UœU°Ô0DÈlÐ[Ñ[Ô[Ð[sQ   ‰'1 ±
+A$»AÁA$ÁA$Â-A?D- Ä-
+D:Ä9D:Å)E5 Å5
+FÆFÇ'9H! È!>I"É!I"c                 ó`   — t           sdS t          d         rdS t          d         } | rd| › dndS )NÚnonaktifr9   Úaktifr:   zgagal (rá   )ÚGATEWAY_ENABLEDÚ
+GATEWAY_STATE)r:   s    r&   rA  rA  e  sG   € Ýð ØˆzÝWÔð ØˆwÝ
+˜8Ô
+$€FØ"(Ð8ÐVÐÐÐÐ¨jÐ8r(   Úwsr   r¢   c                óN   ‡ ‡— ˆˆ fd„}t          j         |¦   «         ¦  «         d S )Nc               “  óf   •K  — 	 ‰                      ‰ ¦  «        ƒ d {V —† d S # t          $ r Y d S w xY wr‰   )Ú	send_textr   )r¢   r÷  s   €€r&   Ú_safez_send_ws.<locals>._safeu  sX   øè è € ð	Ø—,’,˜tÑ$Ô$Ð$Ð$Ð$Ð$Ð$Ð$Ð$Ð$Ð$øÝð 	ð 	ð 	ØˆDˆDð	øøøs   …" ¢
+0¯0)r+  Ú
+ensure_future)r÷  r¢   rû  s   `` r&   Ú_send_wsrý  t  sA   øø€ ðð ð ð ð ð õ Ô˜%˜%™'œ'Ñ"Ô"Ð"Ð"Ð"r(   c              ƒ  ób   K  — 	 |                       ¦   «         ƒ d {V —† d S # t          $ r Y d S w xY wr‰   )Úcloser   )r÷  s    r&   Ú	_close_wsr   ~  sS   è è € ð
+ØhŠh‰jŒjÐÐÐÐÐÐÐÐÐøÝð 
+ð 
+ð 
+Øˆˆð
+øøøs   „   
+.­.c              ƒ  óü
+  ‡ ‡‡	K  — t          ‰ j                             t          ¦  «        ¦  «        s‰                      d¬¦  «        ƒ d {V —† d S ‰                      ¦   «         ƒ d {V —† t
+          j        ¦   «         \  Š	}t          j	        ‰	t          j        t          j
+        ddddd¦  «        ¦  «         	 t          j        ddg|||d	i t           j        ¥d
+di¥t%          t'          j        ¦   «         ¦  «        ¬¦  «        }t!          j        |¦  «         n# t!          j        |¦  «         w xY wt!          j        ‰	d
+¦  «         t-          j        ¦   «         Šdˆˆ	ˆ fd„}‰                     ‰	|¦  «         	 	 ‰                      ¦   «         ƒ d {V —†}	 t5          j        |¦  «        }n# t8          t:          f$ r d }Y nw xY wt=          |t>          ¦  «        ræ|                     d¦  «        dk    rÍ	 tA          dtC          dtE          |                     dd¦  «        ¦  «        ¦  «        ¦  «        }tA          dtC          dtE          |                     dd¦  «        ¦  «        ¦  «        ¦  «        }t          j	        ‰	t          j        t          j
+        d||dd¦  «        ¦  «         nP# t8          tF          f$ r Y n=w xY w	 t!          j$        ‰	| %                    ¦   «         ¦  «         n# tF          $ r Y nw xY wŒn# tL          $ r Y nw xY w	 ‰ '                    ‰	¦  «         n# tP          $ r Y nw xY w| )                    ¦   «         €×	 t!          j*        t!          j+        |j,        ¦  «        tZ          j.        ¦  «         t-          j/        t-          j0        |j1        ¦  «        d¬¦  «        ƒ d {V —† nl# tP          $ r_ 	 t!          j*        t!          j+        |j,        ¦  «        tZ          j2        ¦  «         n$# tP          $ r | 3                    ¦   «          Y nw xY wY nw xY w	 t!          j        ‰	¦  «         d S # tF          $ r Y d S w xY w# 	 ‰ '                    ‰	¦  «         n# tP          $ r Y nw xY w| )                    ¦   «         €×	 t!          j*        t!          j+        |j,        ¦  «        tZ          j.        ¦  «         t-          j/        t-          j0        |j1        ¦  «        d¬¦  «        ƒ d {V —† nl# tP          $ r_ 	 t!          j*        t!          j+        |j,        ¦  «        tZ          j2        ¦  «         n$# tP          $ r | 3                    ¦   «          Y nw xY wY nw xY w	 t!          j        ‰	¦  «         w # tF          $ r Y w w xY wxY w)Nið  )ÚcodeÚHHHHrV  éP   r   z	/bin/bashz-lTÚTERMzxterm-256color)Ústdinr¨   ÚstderrÚstart_new_sessionÚenvÚcwdFr   r   c                 ó€  •— 	 t          j        ‰d¦  «        } n%# t          t          f$ r Y d S t          $ r d} Y nw xY w| sZ	 ‰                     ‰¦  «         n# t          $ r Y nw xY wt          ‰d¦  «         t          j	        t          ‰¦  «        ¦  «         d S t          ‰|                      d¬¦  «        ¦  «         d S )Ni   r(   z
+[33m[sesi berakhir][0m
+Úignore)Úerrors)r    ÚreadÚBlockingIOErrorÚInterruptedErrorÚOSErrorÚ
+remove_readerr   rý  r+  rü  r   Údecode)rÁ  ÚloopÚ	master_fdr÷  s    €€€r&   Úon_readablez ws_terminal.<locals>.on_readablež  só   ø€ ð	Ý”7˜9 dÑ+Ô+ˆDˆDøÝÕ!1Ð2ð 	ð 	ð 	ØˆFˆFÝð 	ð 	ð 	ØˆDˆDˆDð	øøøàð 	ð
+Ø×"Ò" 9Ñ-Ô-Ð-Ð-øÝð 
+ð 
+ð 
+Øð
+øøøåRÐAÑBÔBÐBÝÔ!¥)¨B¡-¤-Ñ0Ô0Ð0ØˆFÝT—[’[¨[Ñ1Ô1Ñ2Ô2Ð2Ð2Ð2s"   ƒ ™;­;º;ÁA Á
+A$Á#A$ÚtypeÚresizerç   iô  ÚcolsrK   rI  rQ   rÙ  )4rm   ru   rv   rw   rÿ  ÚacceptÚptyÚopenptyÚfcntlÚioctlÚtermiosÚ
+TIOCSWINSZÚstructÚpackr¥   ÚPopenr    r!   rz   r   ÚhomeÚset_blockingr+  Úget_running_loopÚ
+add_readerÚreceive_textr   r°  r˜   r—   r‘   rŒ   r™   r¹  r•   r  Úwriter±  r   r  r   ÚpollÚkillpgÚgetpgidÚpidÚsignalÚSIGTERMÚwait_forr,  ÚwaitÚSIGKILLÚkill)
+r÷  Úslave_fdÚprocr  ÚmsgrØ  r  rI  r  r  s
+   `       @@r&   Úws_terminalr7  …  sî  øøøè è € Ýb”j—n’n¥[Ñ1Ô1Ñ2Ô2ð ØhŠh˜DˆhÑ!Ô!Ð!Ð!Ð!Ð!Ð!Ð!Ð!ØˆØ
+)Š)‰+Œ+ÐÐÐÐÐÐÐåœ+™-œ-Ñ€Iˆxå	„K	7Ô-­v¬{¸6À2ÀrÈ1ÈaÑ/PÔ/PÑQÔQÐQðÝÔØ
+˜$ÐØØØØ"Ø8•2”:Ð8˜vÐ'7Ð8Ð8Ý•D”I‘K”KÑ Ô ð
+ñ 
+ô 
+ˆõ 	ŒÑÔÐÐøŒÑÔÐÐøøøÝ„OI˜uÑ%Ô%Ð%åÔ#Ñ%Ô%€Dð3ð 3ð 3ð 3ð 3ð 3ð 3ð 3ð$ 	‡O‚OI˜{Ñ+Ô+Ð+ð*ð	ØŸšÑ)Ô)Ð)Ð)Ð)Ð)Ð)Ð)ˆCð
+Ý”j ‘o”oøÝ¥	Ð*ð 
+ð 
+ð 
+Øð
+øøøå˜#tÑ$Ô$ð 
+¨¯ª°©¬¸HÒ)DÐ)Dð	Ý˜q¥# c­3¨s¯wªw°v¸rÑ/BÔ/BÑ+CÔ+CÑ"DÔ"DÑEÔEDÝ˜q¥# c­3¨s¯wªw°v¸rÑ/BÔ/BÑ+CÔ+CÑ"DÔ"DÑEÔEDÝ”KØ!ÝÔ*Ýœ F¨D°$¸¸1Ñ=Ô=ñô ð ð øõ
+ #¥GÐ,ð ð ð ØDðøøøðÝ”H˜Y¨¯
+ª
+©¬Ñ5Ô5Ð5Ð5øÝð ð ð ØEðøøøñ)	ð* øÝð 
+ð 
+ð 
+Øˆð
+øøøð	Ø×Ò˜yÑ)Ô)Ð)Ð)øÝð 	ð 	ð 	ØˆDð	øøøà9Š9‰;Œ;Ðð
+ Ý”	"œ* T¤XÑ.Ô.µ´Ñ?Ô?Ð?ÝÔ&¥wÔ'8¸¼Ñ'CÔ'CÈQÐOÑOÔOÐOÐOÐOÐOÐOÐOÐOÐOøÝð 
+ ð 
+ ð 
+ ð Ý”Ibœj¨¬Ñ2Ô2µF´NÑCÔCÐCÐCøÝ ð  ð  ð  Ø—I’I‘K”KKKKð øøøøøð
+ øøøð
+	ÝŒHYÑÔÐÐÐøÝð 	ð 	ð 	ØˆDˆDð	øøøøð	Ø×Ò˜yÑ)Ô)Ð)Ð)øÝð 	ð 	ð 	ØˆDð	øøøà9Š9‰;Œ;Ðð
+ Ý”	"œ* T¤XÑ.Ô.µ´Ñ?Ô?Ð?ÝÔ&¥wÔ'8¸¼Ñ'CÔ'CÈQÐOÑOÔOÐOÐOÐOÐOÐOÐOÐOÐOøÝð 
+ ð 
+ ð 
+ ð Ý”Ibœj¨¬Ñ2Ô2µF´NÑCÔCÐCÐCøÝ ð  ð  ð  Ø—I’I‘K”KKKKð øøøøøð
+ øøøð
+	ÝŒHYÑÔÐÐøÝð 	ð 	ð 	ØˆDð	øøøøøøs  Â7AD ÄD-Å7K8 ÆF( Æ'K8 Æ(F>Æ;K8 Æ=F>Æ>1K8 Ç0B4J% Ê$K8 Ê%J9Ê6K8 Ê8J9Ê9K8 Ê='K% Ë$K8 Ë%
+K2Ë/K8 Ë1K2Ë2K8 Ë7Q Ë8
+LÌQ ÌLÌQ Ì	L Ì
+L,Ì+L,ÍA)N. Î.
+PÎ96O0Ï/PÏ0PÐPÐPÐPÐPÐP1 Ð1
+P?Ð>P?ÑU;ÑQÑU;Ñ
+Q'Ñ$U;Ñ&Q'Ñ'U;Ñ?A)S)Ó(U;Ó)
+UÓ46T+Ô*UÔ+U	Õ	UÕU	ÕUÕU;ÕUÕU;ÕU+Õ*U;Õ+
+U8Õ5U;Õ7U8Õ8U;Úexcr   c              ƒ  ó@   K  — t          d|j        i|j        ¬¦  «        S )Nrt   rš  )r	   rt   rs   )rn   r8  s     r&   Úhttp_exception_handlerr:  â  s"   è è € Ý˜ 3¤:Ð.¸C¼OÐLÑLÔLÐLr(   z
+/api/loginr¤  )Úmethodsz/api/logoutz
+/api/overviewz	/api/keysÚGETz/api/keys/{kid:int}/resetz/api/keys/{kid:int}ÚDELETEr—  rI   z/ws/terminal)ÚdebugÚroutesÚexception_handlersz/static)Ú	directory)rÍ   z/{path:path})r<  r¤  ÚPUTÚPATCHr=  ÚHEADÚOPTIONS)r?  r@  c                 ón   — ddl m}  	  | t          ¦  «        j        t          k    S # t
+          $ r Y dS w xY w)zBCegah self-proxy: OLLAMA_URL tidak boleh menunjuk ke port gerbang.r   ©ÚurlparseF)Úurllib.parserH  r-   Úportr4   r   rG  s    r&   Ú_upstream_is_gatewayrK    sS   € à%Ð%Ð%Ð%Ð%Ð%ðØˆx
+Ñ#Ô#Ô(­LÒ8Ð8øÝð ð ð Øˆuˆuðøøøs   ˆ& ¦
+4³4c               ƒ  óæ  ‡K  — dd l Šdd l}  G ˆfd„d| j        ¦  «        } ||                      t          dt
+          d¬¦  «        ¦  «        }	 dt          d<   |                     ¦   «         ƒ d {V —† ne# t          $ rX}d	t          d<   d
+t
+          › d|j	        p|› t          d<   t          d
+t          d         › dt
+          › dd¬¦  «         Y d }~nd }~ww xY wd	t          d<   d S # d	t          d<   w xY w)Nr   c                  ó    •— e Zd Zˆ fd„Zd„ ZdS )ú$_run_gateway.<locals>._GatewayServerc                ó,   •— ‰                      ¦   «         S r‰   )Únullcontext)rÈ  Ú
+contextlibs    €r&   Úcapture_signalsz4_run_gateway.<locals>._GatewayServer.capture_signals  s   ø€ Ø×)Ò)Ñ+Ô+Ð+r(   c                ó   — d S r‰   r_   rÐ  s    r&   Úinstall_signal_handlersz<_run_gateway.<locals>._GatewayServer.install_signal_handlers  s   € ØˆDr(   N)rÚ  rÛ  rÜ  rR  rT  )rQ  s   €r&   Ú_GatewayServerrN    s=   ø€ € € € € ð	,ð 	,ð 	,ð 	,ð 	,ð	ð 	ð 	ð 	ð 	r(   rU  ú0.0.0.0Úwarning©r~   rJ  Ú	log_levelTr9   Fzport z: r:   z
+[gerbang] u,    â€” kemungkinan Ollama masih memegang port z. Jalankan ulang install.sh.©rÑ  )rQ  ÚuvicornÚServerÚConfigr#  r4   rö  Úserver  ÚstrerrorÚprint)r[  rU  Úgwrí  rQ  s       @r&   Ú_run_gatewayrb    s€  øè è € ØÐÐÐà€N€N€Nðð ð ð ð ð ð ˜œñ ô ð ð 
+ˆØŠ•w Yµ\ÈYˆÑWÔWñ
+ô 
+€Bð'Ø!%
+gÑØhŠh‰jŒjÐÐÐÐÐÐÐÐøÝð 
+ð 
+ð 
+Ø!&
+gÑØ"K­,Ð"KÐ"K¸!¼*¸/ÈÐ"KÐ"K
+hÑÝ
+ð
+H xÔ0ð 
+Hð 
+HÝ)ð
+Hð 
+Hð 
+Hàð	
+ñ 	
+ô 	
+ð 	
+ð 	
+ð 	
+ð 	
+ð 	
+ð 	
+øøøøð
+øøøð "'
+gÑÐÐø 
+gÑÐ&Ð&Ð&Ð&s1   Á$A3 Á2C$ Á3
+CÁ=ACÃC$ ÃCÃC$ Ã$C0Ú__main__ÚPORTÚ8899c               ƒ  ó¸  K  — t           rBt          ¦   «         r4dt          › dt          d<   t	          dt          d         › dd¬¦  «         nAt           r:t          j        t          ¦   «         ¦  «        at          j	        d¦  «        ƒ d {V —† t          j        t          j        t          d	t          d
+¬¦  «        ¦  «        } 	 |                      ¦   «         ƒ d {V —† t          6t                               ¦   «          t          j        t          d¬¦  «         d S d S # t          5t                               ¦   «          t          j        t          d¬¦  «         w w xY w)
+NzOLLAMA_URL memakai port z (milik gerbang sendiri)r:   z[gerbang] dilewati: z3. Atur OLLAMA_URL ke port Ollama asli (mis. 11435).TrZ  gš™™™™™¹?rV  ÚinforX  )Úreturn_exceptions)rõ  rK  r4   rö  r`  Ú_asyncioÚcreate_taskrb  Úgw_taskr`  Ú_uvicornr\  r]  ÚappÚweb_portr^  Úcancelr7  )Úwebs    r&   Ú_mainrq  9  sp  è è € åð 	&Õ3Ñ5Ô5ð 	&àQ­<ÐQÐQÐQõ 
+˜(Ñ#õ 
+ðD¥}°XÔ'>ð Dð Dð Dàð
+ñ 
+ô 
+ð 
+ð 
+õ
+ ð 	&ÝÔ*­<©>¬>Ñ:Ô:ˆGÝ”. Ñ%Ô%Ð%Ð%Ð%Ð%Ð%Ð%Ð%åŒoÝŒOC iµhÈ&ÐQÑQÔQñ
+ô 
+ˆð	AØ—)’)‘+”+ÐÐÐÐÐÐÐåÐ"Ý—’Ñ Ô Ð Ý”¥¸4Ð@Ñ@Ô@Ð@Ð@Ð@ð #Ð"øwÐ"Ý—’Ñ Ô Ð Ý”¥¸4Ð@Ñ@Ô@Ð@Ð@ð #øøøs   ÃD Ä>ErÙ  )r   rN   )ri   rj   r   rk   )rn   r   r   r   )rn   r   r   rz   )r€   rz   r   rk   )r€   rz   r   r   )rn   r   r   rŒ   )r   )r”   r•   r   r•   )rœ   rz   r   rz   )r}   r«   r   rz   )r°   r   r   r±   )rº   rŒ   r»   r¼   r   rŒ   )rÓ   )rÔ   rz   r   rÕ   )rn   r   r   r	   )rn   r   r   r   )rƒ  rz   r   r„  )
+r  rz   r  r±   rÁ   r•   rÂ   r•   r   r   )rƒ  rj   r   r“  )rn   r   r   r
+   )r   rz   )r÷  r   r¢   rz   r   r   )r÷  r   r   r   )rn   r   r8  r   r   r	   )r   rk   )xrÝ  Ú
+__future__r   r+  r  r   r    r  rî   r^  rô   r.  rS   r!  r¥   r  re   Úpathlibr   r5  r'  Ústarlette.applicationsr   Ústarlette.exceptionsr   Ústarlette.requestsr   Ústarlette.responsesr   r	   r
+   r   Ústarlette.routingr   r
+   Ústarlette.staticfilesr   Ústarlette.websocketsr   r   Ú__file__rò   ÚparentÚBASE_DIRr   Úgetenvr   rP  r'   r)   r+   Úrstripr-   r/   r1   rw   rb  rs  r=  r•   r4   rõ  rö  râ  rë  r…   rƒ   rL   Ú__annotations__rM   rY   r\   rh   rm   ry   r   r‡   r‹   r“   r›   rª   r¯   r³   ró   rÒ   r  rL  rQ  rg  rj  rm  ru  r  r‚  r  r’  r•  rœ  rÂ  rÄ  rñ  rA  rý  r   r7  r:  rm  Úmountrz   r#  rK  rb  rÚ  ri  r[  rl  rn  rk  rq  r¦   r_   r(   r&   ú<module>r‚     sO  ððð ð ð #Ð "Ð "Ð "Ð "Ð "à €€€Ø €€€Ø €€€Ø 	€	€	€	Ø 
+€
+€
+€
+Ø 	€	€	€	Ø €€€Ø 
+€
+€
+€
+Ø 
+€
+€
+€
+Ø €€€Ø 
+€
+€
+€
+Ø Ð Ð Ð Ø €€€Ø €€€Ø Ð Ð Ð Ð Ð à €€€Ø 
+€
+€
+€
+Ø ,Ð ,Ð ,Ð ,Ð ,Ð ,Ø .Ð .Ð .Ð .Ð .Ð .Ø &Ð &Ð &Ð &Ð &Ð &Ø WÐ WÐ WÐ WÐ WÐ WÐ WÐ WÐ WÐ WÐ WÐ WØ 3Ð 3Ð 3Ð 3Ð 3Ð 3Ð 3Ð 3Ø -Ð -Ð -Ð -Ð -Ð -Ø ?Ð ?Ð ?Ð ?Ð ?Ð ?Ð ?Ð ?ð
+ ˆ4‰>Œ>×!Ò!Ñ#Ô#Ô*€ØfÑ€Ø
+ˆ$ˆyˆrŒy˜Ñ#Ô#Ð; x°)Ñ';Ñ
+<Ô
+<€Ø
+˜Ñ
+ €
+ð	8ð 	8ð 	8ð 	8ð 
+€	„€à
+ˆRŒY| WÑ
+-Ô
+-€
+Ø
+ˆRŒY| ZÑ
+0Ô
+0€
+Ø
+ˆRŒY|Ð%=Ñ
+>Ô
+>×
+EÒ
+EÀcÑ
+JÔ
+J€
+ØˆbŒi˜
+ xÑ0Ô0€Ø”	˜/¨:Ñ6Ô6€
+à€Ø€Ø
+€
+Ø€
+ð
+ ˆs92”9˜^¨WÑ5Ô5Ñ6Ô6€Ø"”)˜M¨3Ñ/Ô/°3Ò6€Ø¨2Ð.Ð.€
+ðð ð €ðð ð Ð ð €Ø€ð  €Ð Ð Ð Ñ Ø&(€Ð (Ð (Ð (Ñ (ðð ð ð ð
+ð 
+ð 
+ð 
+ð> €	„	€	ðð ð ð ðð ð ð ðDð Dð Dð Dð
+@ð @ð @ð @ð(ð (ð (ð (ð7ð 7ð 7ð 7ðð ð ð ðð ð ð ð ð
+ð 
+ð 
+ð 
+ð	5ð 	5ð 	5ð 	5ðð ð ð ð  ¨8¸wÐGÐG€ð&ð &ð &ð &ðRnð nð nð nð nðbVð Vð Vð Vðxð ð ð ðð ð ð ð@ð ð ð ð1ð 1ð 1ð 1ð6ð 6ð 6ð 6ð,&ð &ð &ð &ð&ð &ð &ð &ðð ð ð ð0ð ð ð ð"ð ð ð ð<=ð =ð =ð =ð@Dð @Dð @Dð @DðL;ð ;ð ;ð ;ð ;ñ ;ô ;ð ;ð|H\ð H\ð H\ð H\ðV9ð 9ð 9ð 9ð#ð #ð #ð #ð
+ð 
+ð 
+ð 
+ðWð Wð Wð WðzMð Mð Mð Mð €iØ
+à
+ˆˆc5ÑÔØ
+ˆˆl˜E¨F¨8Ð4Ñ4Ô4Ø
+ˆˆm˜V¨f¨XÐ6Ñ6Ô6Ø
+ˆˆo˜xÑ(Ô(Ø
+ˆˆk˜9¨u¨gÐ6Ñ6Ô6Ø
+ˆˆk˜:°¨xÐ8Ñ8Ô8Ø
+ˆÐ)¨9¸v¸hÐGÑGÔGØ
+ˆÐ# Z¸(¸ÐDÑDÔDØ
+ˆˆl˜IÑ&Ô&Ø
+ˆÐ$ g¸°xÐ@Ñ@Ô@Øˆ~ {Ñ3Ô3ðð &Ð'=Ð>ðñ ô €ð" ‡	‚	ˆ)[[¨3¨3¨z©?¬?Ð;Ñ;Ô;À(€	Ñ KÔ KÐ Kà
+ˆ)à
+ˆØØØPÐPÐPð	
+ñ 	
+ô 	
+ðð &Ð'=Ð>ð	ñ 	ô 	€ðð ð ð ð'ð 'ð 'ð 'ð> ˆzÒÐØÐÐÐàÐÐÐàˆs92”9˜V VÑ,Ô,Ñ-Ô-€HØ€GðAð Að Að Að2 €H„L‘”ÑÔÐÐÐðC Ðr(   
