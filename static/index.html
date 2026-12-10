@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Den AI Panel</title>
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<style>
+*{box-sizing:border-box}
+/* font-family HANYA di body — jangan pakai selector * karena akan menimpa
+   font monospace xterm.js pada span karakter (direct rule > inheritance)
+   dan membuat huruf lebar (W/M/@) menumpuk di sel yang sempit. */
+body{margin:0;background:#fff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:52px;border-bottom:1px solid #e5e7eb;background:#fff;position:sticky;top:0;z-index:10}
+.tabs{display:flex;gap:24px;height:100%}
+.tab{display:flex;align-items:center;font-size:14px;color:#6b7280;cursor:pointer;border-bottom:2px solid transparent;font-weight:500;user-select:none}
+.tab:hover{color:#374151}
+.tab.active{color:#111827;border-bottom-color:#111827}
+.wrap{max-width:1160px;margin:28px auto;padding:0 24px}
+.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:12px;flex-wrap:wrap}
+.title{font-size:22px;font-weight:600;margin:0}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#374151;margin-top:4px}
+.dot{width:8px;height:8px;border-radius:50%;background:#16a34a;flex:none}
+.dot.off{background:#dc2626}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{border:1px solid #e5e7eb;border-radius:10px;padding:20px;background:#fff;margin-bottom:20px}
+.card h3{margin:0 0 16px;font-size:14px;font-weight:600;color:#111827}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:10px;font-size:13px}
+.k{color:#6b7280}.v{color:#111827;font-weight:500}
+.bar-row{margin-bottom:16px}
+.bar-row:last-child{margin-bottom:0}
+/* per-core CPU */
+.cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px;margin:-6px 0 14px}
+.core-row{display:grid;grid-template-columns:32px 1fr 46px;gap:8px;align-items:center;font-size:12px}
+.core-name{color:#6b7280}
+.core-pct{color:#374151;text-align:right;font-variant-numeric:tabular-nums}
+.core-bar{height:5px}
+/* GPU */
+.gpu-box{margin:-4px 0 16px;padding-top:10px;border-top:1px dashed #e5e7eb}
+.gpu-title{margin-bottom:8px}
+.gpu-row{display:grid;grid-template-columns:minmax(120px,auto) 1fr 46px;gap:10px;align-items:center;font-size:12px;margin-bottom:8px}
+.gpu-name{color:#374151;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gpu-vram{color:#6b7280;font-size:11px;grid-column:1/-1;margin-top:-4px}
+.bar-head{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px}
+.bar-bg{height:6px;background:#f3f4f6;border-radius:99px;overflow:hidden}
+.bar-fill{height:100%;border-radius:99px;transition:width .3s}
+.btn{background:#2563eb;color:#fff;border:none;border-radius:6px;padding:8px 14px;font-size:13px;font-weight:500;cursor:pointer}
+.btn:hover{background:#1d4ed8}
+.btn.sec{background:#f3f4f6;color:#111827;border:1px solid #d1d5db}
+.btn.sec:hover{background:#e5e7eb}
+.btn.red{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}
+.btn.red:hover{background:#fecaca}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #f3f4f6;vertical-align:middle}
+th{color:#6b7280;font-weight:500}
+tr:last-child td{border-bottom:none}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eff6ff;color:#1d4ed8;white-space:nowrap}
+.pill.gpu{background:#dcfce7;color:#15803d}
+.pill.warn{background:#fef3c7;color:#b45309}
+input{padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;background:#fff}
+input:focus{outline:none;border-color:#2563eb}
+.hidden{display:none!important}
+.muted{color:#6b7280;font-size:13px}
+code{background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;word-break:break-all}
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.form-row input{flex:1;min-width:150px}
+#term-box{background:#000;border-radius:8px;padding:10px;height:480px;overflow:hidden}
+/* Pengaman: paksa font monospace di semua span terminal,
+   menang atas CSS global apa pun (direct rule + !important). */
+.xterm .xterm-rows,
+.xterm .xterm-rows *{font-family:"JetBrains Mono","Cascadia Mono","SF Mono",Consolas,"DejaVu Sans Mono","Liberation Mono",Menlo,monospace!important}
+.term-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap}
+.login-box{max-width:340px;margin:120px auto;border:1px solid #e5e7eb;border-radius:10px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.login-box h3{margin:0 0 4px;font-size:17px}
+.login-box .muted{margin:0 0 16px}
+.login-box input{width:100%;margin-bottom:10px}
+.login-box .btn{width:100%}
+.lerr{color:#dc2626;font-size:12px;min-height:16px;margin:6px 0 0}
+.empty{color:#6b7280;font-size:13px;padding:8px 0}
+.toast{position:fixed;bottom:20px;right:20px;background:#111827;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login-view" class="login-box">
+  <h3>Den AI Panel</h3>
+  <p class="muted">Login admin untuk melanjutkan</p>
+  <input id="lu" placeholder="Username" autocomplete="username">
+  <input id="lp" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="lbtn" class="btn">Masuk</button>
+  <p id="lerr" class="lerr"></p>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app-view" class="hidden">
+  <div class="topbar">
+    <div class="tabs">
+      <div class="tab active" data-tab="overview">Overview</div>
+      <div class="tab" data-tab="terminal">Terminal</div>
+      <div class="tab" data-tab="models">Models &amp; Tokens</div>
+      <div class="tab" data-tab="api">API &amp; Limits</div>
+    </div>
+    <button id="logout-btn" class="btn sec">Logout</button>
+  </div>
+
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1 class="title" id="h-name">—</h1>
+        <div class="status"><span class="dot" id="h-dot"></span><span id="h-stat">Memuat…</span></div>
+      </div>
+      <button id="open-term-btn" class="btn">&gt;_ Open terminal</button>
+    </div>
+
+    <!-- ---------- Overview ---------- -->
+    <div id="tab-overview">
+      <div class="grid">
+        <div class="card">
+          <h3>Machine</h3>
+          <div class="kv" id="kv-machine"></div>
+        </div>
+        <div class="card">
+          <h3>Now</h3>
+          <div class="bar-row"><div class="bar-head"><span>CPU</span><span id="m-cpu">0%</span></div><div class="bar-bg"><div id="b-cpu" class="bar-fill" style="background:#84cc16;width:0%"></div></div></div>
+          <div id="cores-box" class="cores"></div>
+          <div id="gpu-box" class="gpu-box hidden">
+            <div class="bar-head gpu-title"><span>GPU</span><span id="gpu-note" class="muted"></span></div>
+            <div id="gpu-rows"></div>
+          </div>
+          <div class="bar-row"><div class="bar-head"><span>Memory</span><span id="m-mem">0%</span></div><div class="bar-bg"><div id="b-mem" class="bar-fill" style="background:#3b82f6;width:0%"></div></div></div>
+          <div class="bar-row"><div class="bar-head"><span>Disk</span><span id="m-dsk">0%</span></div><div class="bar-bg"><div id="b-dsk" class="bar-fill" style="background:#14b8a6;width:0%"></div></div></div>
+          <div class="bar-row"><div class="bar-head"><span>Swap</span><span id="m-swp">0%</span></div><div class="bar-bg"><div id="b-swp" class="bar-fill" style="background:#a855f7;width:0%"></div></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Active Models (RAM / GPU)</h3>
+        <div id="loaded-box">—</div>
+      </div>
+    </div>
+
+    <!-- ---------- Terminal ---------- -->
+    <div id="tab-terminal" class="hidden">
+      <div class="card">
+        <div class="term-bar">
+          <span class="pill" id="term-pill">bash</span>
+          <span class="muted">Sesi terminal admin — tutup tab untuk memutus</span>
+        </div>
+        <div id="term-box"></div>
+      </div>
+    </div>
+
+    <!-- ---------- Models & Tokens ---------- -->
+    <div id="tab-models" class="hidden">
+      <div class="card">
+        <h3>Model Terpasang &amp; Statistik Token</h3>
+        <table>
+          <thead><tr>
+            <th>Model</th><th>Ukuran</th><th>Requests</th>
+            <th>Prompt Tokens</th><th>Completion Tokens</th><th>Total Tokens</th>
+          </tr></thead>
+          <tbody id="tb-models"></tbody>
+          <tfoot id="tf-models" class="hidden"><tr>
+            <th>Total</th><th></th><th id="tot-req">0</th>
+            <th id="tot-pt">0</th><th id="tot-ct">0</th><th id="tot-tt">0</th>
+          </tr></tfoot>
+        </table>
+        <p class="muted" id="tok-hint" style="display:none">
+          Belum ada request tercatat. Request tercatat bila lewat panel
+          (<code id="tok-hint-ep"></code> dengan API key) <b>atau</b> lewat gerbang
+          Ollama di port <code>11434</code> (tanpa perubahan konfigurasi apa pun —
+          Virtual Office &amp; klien lain otomatis tercatat).
+        </p>
+      </div>
+    </div>
+
+    <!-- ---------- API & Limits ---------- -->
+    <div id="tab-api" class="hidden">
+      <div class="card">
+        <h3>Buat API Key Baru (OpenAI-Compatible)</h3>
+        <div class="form-row">
+          <input id="kn" placeholder="Nama (misal: Staf Admin)" maxlength="64">
+          <input id="kl" type="number" min="0" placeholder="Batas Total Token (0 = unlimited)">
+          <input id="km" type="number" min="0" placeholder="Max Token / Request (0 = default)">
+          <button id="kbtn" class="btn">+ Buat API Key</button>
+        </div>
+        <p class="muted" style="margin-top:12px">
+          Endpoint API: <code id="api-ep"></code> — gunakan header
+          <code>Authorization: Bearer sk-den-…</code> agar pemakaian token tercatat &amp; dibatasi.
+        </p>
+      </div>
+      <div class="card">
+        <h3>Daftar API Key &amp; Kuota</h3>
+        <table>
+          <thead><tr><th>Nama</th><th>API Key</th><th>Terpakai / Batas</th><th>Max/Req</th><th>Aksi</th></tr></thead>
+          <tbody id="tb-keys"></tbody>
+        </table>
+        <div id="keys-empty" class="empty hidden">Belum ada API key. Buat satu di atas.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/vendor/xterm-addon-fit.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n || 0).toLocaleString('en-US');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+$('api-ep').textContent = location.origin + '/v1/chat/completions';
+$('tok-hint-ep').textContent = location.origin + '/v1';
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function setBar(pctId, barId, pct) {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  $(pctId).textContent = p + '%';
+  $(barId).style.width = p + '%';
+}
+
+function coreColor(p) {
+  return p >= 85 ? '#ef4444' : p >= 60 ? '#f59e0b' : '#84cc16';
+}
+
+function renderCores(cores) {
+  $('cores-box').innerHTML = cores.map((p, i) => `
+    <div class="core-row">
+      <span class="core-name">C${i}</span>
+      <div class="bar-bg core-bar"><div class="bar-fill" style="background:${coreColor(p)};width:${Math.min(100, p)}%"></div></div>
+      <span class="core-pct">${p}%</span>
+    </div>`).join('');
+}
+
+function renderGpus(gpus) {
+  const box = $('gpu-box');
+  if (!gpus.length) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  $('gpu-rows').innerHTML = gpus.map(g => {
+    const pct = g.pct ?? 0;
+    const vram = g.vram_total_mb
+      ? `${fmt(g.vram_used_mb)}/${fmt(g.vram_total_mb)} MB`
+      : '—';
+    return `
+      <div class="gpu-row">
+        <span class="gpu-name" title="${esc(g.name)}">${esc(g.name)}</span>
+        <div class="bar-bg"><div class="bar-fill" style="background:#a855f7;width:${Math.min(100, pct)}%"></div></div>
+        <span class="core-pct">${g.pct == null ? '—' : pct + '%'}</span>
+        <span class="gpu-vram">VRAM ${vram}</span>
+      </div>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- Overview
+async function loadOverview() {
+  let r;
+  try { r = await fetch('/api/overview'); } catch { return; }
+  if (r.status === 401) { showLogin(); return; }
+  if (!r.ok) return;
+  showApp();
+
+  const d = await r.json();
+  $('h-name').textContent = d.hostname || '—';
+  const svc = d.services || {};
+  const ollamaOk = svc.ollama === 'active';
+  const clawOk = svc.zeroclaw === 'active';
+  $('h-dot').classList.toggle('off', !(ollamaOk && clawOk));
+  $('h-stat').textContent =
+    `v${d.panel_version || '?'} · Running ${d.uptime_h}h · Ollama: ${svc.ollama || '?'} · Gerbang 11434: ${svc.gateway || '?'} · ZeroClaw: ${svc.zeroclaw || '?'}`;
+
+  $('kv-machine').innerHTML = `
+    <div class="k">CPU</div><div class="v">${fmt(d.cpu_cores)} Threads (Load: ${esc((d.load||[]).join(', '))})</div>
+    <div class="k">Memory</div><div class="v">${d.mem.used_gb} / ${d.mem.total_gb} GB</div>
+    <div class="k">Swap</div><div class="v">${d.swap.used_gb} / ${d.swap.total_gb} GB</div>
+    <div class="k">Disk</div><div class="v">${d.disk.used_gb} / ${d.disk.total_gb} GB</div>
+    <div class="k">Kernel</div><div class="v">${esc(d.kernel)}</div>
+    <div class="k">Panel RAM</div><div class="v">${d.panel_rss_mb ?? '—'} MB</div>`;
+
+  setBar('m-cpu', 'b-cpu', d.cpu_pct);
+  setBar('m-mem', 'b-mem', d.mem.pct);
+  setBar('m-dsk', 'b-dsk', d.disk.pct);
+  setBar('m-swp', 'b-swp', d.swap.pct);
+  renderCores(d.cores || []);
+  renderGpus(d.gpus || []);
+
+  const loaded = d.loaded || [];
+  $('loaded-box').innerHTML = loaded.length
+    ? loaded.map(m => `<span class="pill gpu">${esc(m.name)} (${(m.size/1e9).toFixed(1)} GB · VRAM ${(m.size_vram/1e9).toFixed(1)} GB)</span>`).join(' ')
+    : '<span class="muted">Tidak ada model aktif di memori (idle)</span>';
+
+  renderModels(d.models || [], d.token_usage || {}, d.token_total || {});
+}
+
+function renderModels(models, usage, totals) {
+  const tb = $('tb-models');
+  const hint = $('tok-hint');
+  if (hint) hint.style.display = 'none';
+  if (!models.length) {
+    tb.innerHTML = '<tr><td colspan="6" class="empty">Belum ada model terpasang di Ollama.</td></tr>';
+    $('tf-models').classList.add('hidden');
+    return;
+  }
+  tb.innerHTML = models.map(m => {
+    const u = usage[m.name] || {reqs:0, pt:0, ct:0, tt:0};
+    return `<tr>
+      <td><b>${esc(m.name)}</b></td>
+      <td>${(m.size/1e9).toFixed(2)} GB</td>
+      <td>${fmt(u.reqs)}</td><td>${fmt(u.pt)}</td><td>${fmt(u.ct)}</td>
+      <td><b>${fmt(u.tt)}</b></td></tr>`;
+  }).join('');
+  $('tf-models').classList.remove('hidden');
+  $('tot-req').textContent = fmt(totals.reqs);
+  $('tot-pt').textContent = fmt(totals.pt);
+  $('tot-ct').textContent = fmt(totals.ct);
+  $('tot-tt').textContent = fmt(totals.tt);
+  if (hint) hint.style.display = totals.reqs ? 'none' : 'block';
+}
+
+// ---------------------------------------------------------------- API keys
+async function loadKeys() {
+  let r;
+  try { r = await fetch('/api/keys'); } catch { return; }
+  if (r.status === 401) { showLogin(); return; }
+  if (!r.ok) return;
+  const rows = await r.json();
+  $('keys-empty').classList.toggle('hidden', rows.length > 0);
+  $('tb-keys').innerHTML = rows.map(k => `<tr>
+    <td><b>${esc(k.name)}</b></td>
+    <td><code>${esc(k.key)}</code></td>
+    <td>${fmt(k.used_tokens)} / ${k.token_limit ? fmt(k.token_limit) : '∞'}</td>
+    <td>${k.max_per_req ? fmt(k.max_per_req) : 'Default'}</td>
+    <td>
+      <button class="btn sec" data-act="copy" data-key="${esc(k.key)}">Salin</button>
+      <button class="btn sec" data-act="reset" data-id="${k.id}">Reset</button>
+      <button class="btn red" data-act="del" data-id="${k.id}">Hapus</button>
+    </td></tr>`).join('');
+}
+
+$('tb-keys').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const {act, id, key} = btn.dataset;
+  if (act === 'copy') {
+    try { await navigator.clipboard.writeText(key); toast('API key disalin'); }
+    catch { toast('Gagal menyalin'); }
+    return;
+  }
+  if (act === 'reset' && confirm('Reset pemakaian kuota key ini?')) {
+    await fetch(`/api/keys/${id}/reset`, {method:'POST'});
+    loadKeys(); toast('Kuota direset');
+  }
+  if (act === 'del' && confirm('Hapus API key ini?')) {
+    await fetch(`/api/keys/${id}`, {method:'DELETE'});
+    loadKeys(); toast('API key dihapus');
+  }
+});
+
+async function addKey() {
+  const name = $('kn').value.trim();
+  if (!name) { $('kn').focus(); return; }
+  const btn = $('kbtn');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/keys', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        name,
+        token_limit: Math.max(0, parseInt($('kl').value, 10) || 0),
+        max_per_req: Math.max(0, parseInt($('km').value, 10) || 0),
+      }),
+    });
+    if (!r.ok) { toast('Gagal membuat key'); return; }
+    const d = await r.json();
+    $('kn').value = ''; $('kl').value = ''; $('km').value = '';
+    toast('Key dibuat: ' + d.key);
+    loadKeys();
+  } finally {
+    btn.disabled = false;
+  }
+}
+$('kbtn').addEventListener('click', addKey);
+
+// ---------------------------------------------------------------- Tabs
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.tab === name));
+  ['overview','terminal','models','api'].forEach(x =>
+    $('tab-' + x).classList.toggle('hidden', x !== name));
+  if (name === 'terminal') initTerm();
+  if (name === 'api') loadKeys();
+}
+document.querySelectorAll('.tab').forEach(t =>
+  t.addEventListener('click', () => showTab(t.dataset.tab)));
+$('open-term-btn').addEventListener('click', () => showTab('terminal'));
+
+// ---------------------------------------------------------------- Terminal
+let term = null, fit = null, ws = null;
+
+function termSendResize() {
+  if (ws && ws.readyState === 1 && term) {
+    ws.send(JSON.stringify({type:'resize', cols:term.cols, rows:term.rows}));
+  }
+}
+
+function termConnect() {
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/terminal`);
+  ws.onopen = () => { termSendResize(); term.focus(); };
+  ws.onmessage = e => term.write(e.data);
+  ws.onclose = () => term.write('\r\n\x1b[33m[terputus — buka tab Terminal lagi untuk sambung ulang]\x1b[0m\r\n');
+  ws.onerror = () => {};
+}
+
+function initTerm() {
+  if (term) { fit.fit(); termSendResize(); termConnect(); return; }
+  term = new Terminal({
+    cursorBlink: true, fontSize: 13, scrollback: 5000,
+    fontFamily: '"JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace',
+    theme: {background: '#000000'},
+  });
+  fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open($('term-box'));
+  fit.fit();
+  term.onData(d => { if (ws && ws.readyState === 1) ws.send(d); });
+  termConnect();
+  window.addEventListener('resize', () => { fit.fit(); termSendResize(); });
+  guardTerminalSpacing();
+}
+
+// Pengaman: paksa letter-spacing normal pada baris terminal.
+// xterm sesekali menerapkan koreksi spacing yang bisa terlalu besar
+// di DPR/zoom fraksional sehingga huruf terlihat renggang/tumpang tindih.
+function guardTerminalSpacing() {
+  const rows = document.querySelector('#term-box .xterm-rows');
+  if (!rows || rows._guard) return;
+  rows._guard = true;
+  const fix = () => {
+    if (rows.style.letterSpacing && rows.style.letterSpacing !== 'normal') {
+      rows.style.letterSpacing = 'normal';
+    }
+  };
+  fix();
+  new MutationObserver(fix).observe(rows, {attributes: true, attributeFilter: ['style']});
+}
+
+// ---------------------------------------------------------------- Auth
+function showLogin() {
+  $('login-view').classList.remove('hidden');
+  $('app-view').classList.add('hidden');
+}
+function showApp() {
+  $('login-view').classList.add('hidden');
+  $('app-view').classList.remove('hidden');
+}
+
+async function doLogin() {
+  const btn = $('lbtn');
+  btn.disabled = true;
+  $('lerr').textContent = '';
+  try {
+    const r = await fetch('/api/login', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username: $('lu').value, password: $('lp').value}),
+    });
+    if (r.ok) {
+      $('lp').value = '';
+      showApp();
+      loadOverview();
+      if (ws) { try { ws.close(); } catch {} ws = null; }
+    } else {
+      const d = await r.json().catch(() => ({}));
+      $('lerr').textContent = d.detail || 'Login gagal';
+    }
+  } catch {
+    $('lerr').textContent = 'Tidak dapat terhubung ke server';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function doLogout() {
+  try { await fetch('/api/logout', {method:'POST'}); } catch {}
+  location.reload();
+}
+
+$('lbtn').addEventListener('click', doLogin);
+$('lp').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+$('lu').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+$('logout-btn').addEventListener('click', doLogout);
+
+// ---------------------------------------------------------------- Boot
+loadOverview();
+// Polling realtime: overview (core CPU, GPU, token) tiap 2 detik;
+// daftar API key ikut menyegarkan saat tab API aktif.
+setInterval(() => {
+  if ($('app-view').classList.contains('hidden')) return;
+  loadOverview();
+  if (!$('tab-api').classList.contains('hidden')) loadKeys();
+}, 2000);
+</script>
+</body>
+</html>
