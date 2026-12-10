@@ -101,6 +101,19 @@ textarea#jf-editor:focus{outline:none;border-color:#2563eb}
 select{padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;background:#fff}
 .back-link{color:#2563eb;cursor:pointer;font-size:13px;font-weight:500}
 .back-link:hover{text-decoration:underline}
+/* ---- Shopee / PR.Social ---- */
+.slot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.slot{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:11.5px;background:#f9fafb}
+.slot b{display:block;font-size:12.5px;color:#111827}
+.slot small{display:block;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.ok{background:#dcfce7;border-color:#86efac}
+.slot.ok small{color:#15803d}
+.mini-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.mini{border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;background:#fff}
+.mini .n{font-size:24px;font-weight:700;color:#111827}
+.mini .t{font-size:12px;color:#6b7280;margin-top:2px}
+details summary{cursor:pointer;color:#2563eb;font-size:12.5px}
+#vnc-frame{width:100%;height:calc(100vh - 250px);min-height:420px;border:0;background:#0b1220;display:block}
 </style>
 </head>
 <body>
@@ -121,6 +134,9 @@ select{padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13p
     <div class="tabs">
       <div class="tab active" data-tab="overview">Overview</div>
       <div class="tab" data-tab="jobs">Jobs</div>
+      <div class="tab" data-tab="shopee">Informasi Shopee</div>
+      <div class="tab" data-tab="prsocial">PR.Social</div>
+      <div class="tab" data-tab="vnc">Browser (noVNC)</div>
       <div class="tab" data-tab="jobfile">File myjob.txt</div>
       <div class="tab" data-tab="terminal">Terminal</div>
       <div class="tab" data-tab="models">Models &amp; Tokens</div>
@@ -228,6 +244,114 @@ select{padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13p
           <div id="jd-runs-empty" class="empty hidden">Belum ada riwayat run.</div>
         </div>
       </div>
+    </div>
+
+    <!-- ---------- Informasi Shopee ---------- -->
+    <div id="tab-shopee" class="hidden">
+      <div class="header">
+        <div>
+          <h1 class="title">Informasi Shopee Affiliate</h1>
+          <div class="status" id="sh-meta">Memuat state Shopee…</div>
+        </div>
+        <button id="sh-refresh" class="btn sec">↻ Muat ulang</button>
+      </div>
+
+      <div class="mini-stats" style="margin-bottom:20px">
+        <div class="mini"><div class="n" id="sh-c-queue">0</div><div class="t">Link di antrian</div></div>
+        <div class="mini"><div class="n" id="sh-c-posted">0</div><div class="t">Sudah di-post</div></div>
+        <div class="mini"><div class="n" id="sh-c-slots">0/24</div><div class="t">Slot hari ini terisi</div></div>
+        <div class="mini"><div class="n">00:01</div><div class="t">Jadwal prepare (WIB)</div></div>
+      </div>
+
+      <div class="card">
+        <h3>Jadwal Post Harian — 24 slot (tiap jam :30 WIB)</h3>
+        <div class="slot-grid" id="sh-slots" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <h3>Antrian Link Afiliasi (belum di-post)</h3>
+        <table>
+          <thead><tr><th>#</th><th>Nama Produk</th><th>Link Afiliasi</th><th>Jadwal / Slot</th></tr></thead>
+          <tbody id="sh-queue"></tbody>
+        </table>
+        <div id="sh-queue-empty" class="empty">Tidak ada antrian link.</div>
+      </div>
+
+      <div class="card">
+        <h3>Sudah Di-post</h3>
+        <table>
+          <thead><tr><th>Tanggal</th><th>Waktu</th><th>Nama Produk</th><th>Link</th></tr></thead>
+          <tbody id="sh-posts"></tbody>
+        </table>
+        <div id="sh-posts-empty" class="empty">Belum ada yang di-post.</div>
+      </div>
+
+      <div class="card">
+        <h3>File state mentah</h3>
+        <pre class="out" id="sh-raw">(memuat…)</pre>
+      </div>
+    </div>
+
+    <!-- ---------- PR.Social ---------- -->
+    <div id="tab-prsocial" class="hidden">
+      <div class="header">
+        <div>
+          <h1 class="title">PR.Social — Pekerjaan Selesai</h1>
+          <div class="status" id="prs-sub">Riwayat follow Instagram (run panel + timer harian)</div>
+        </div>
+        <button id="prs-refresh" class="btn sec">↻ Muat ulang</button>
+      </div>
+
+      <div class="mini-stats" style="margin-bottom:20px">
+        <div class="mini"><div class="n" id="prs-total-follow">0</div><div class="t">Total akun di-follow</div></div>
+        <div class="mini"><div class="n" id="prs-total-runs">0</div><div class="t">Total pekerjaan</div></div>
+        <div class="mini"><div class="n" id="prs-sukses">0</div><div class="t">Sukses</div></div>
+        <div class="mini"><div class="n" id="prs-gagal">0</div><div class="t">Gagal</div></div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h3>Jadwal Timer Harian</h3>
+          <div class="kv" style="margin-top:10px">
+            <div class="k">Waktu (WIB)</div><div class="v" id="prs-schedule">—</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Status Service</h3>
+          <div id="prs-services" style="margin-top:10px">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Daftar Pekerjaan</h3>
+        <table>
+          <thead><tr><th>Waktu</th><th>Sumber</th><th>Jumlah Follow</th><th>Status</th><th>Detail</th></tr></thead>
+          <tbody id="prs-events"></tbody>
+        </table>
+        <div id="prs-empty" class="empty">Belum ada pekerjaan yang tercatat.</div>
+      </div>
+    </div>
+
+    <!-- ---------- Browser (noVNC) ---------- -->
+    <div id="tab-vnc" class="hidden">
+      <div class="header">
+        <div>
+          <h1 class="title">Browser CDP (noVNC)</h1>
+          <div class="status">Viewer browser automation <code>vo-agent-browser</code> — <span id="vnc-note-url">https://browser.denrin.net/vnc.html</span></div>
+        </div>
+        <div class="form-row">
+          <button id="vnc-reload" class="btn sec">↻ Muat ulang</button>
+          <button id="vnc-open" class="btn">↗ Buka di tab baru</button>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <iframe id="vnc-frame" title="noVNC browser viewer" allow="clipboard-read; clipboard-write"></iframe>
+      </div>
+      <p class="muted" style="margin-top:10px">
+        Jika area di atas kosong/blank, situs menolak di-embed (X-Frame-Options) —
+        gunakan tombol <b>Buka di tab baru</b>. Pastikan container Docker
+        <code>vo-agent-browser</code> dan tunnel <code>cloudflared</code> sedang berjalan.
+      </p>
     </div>
 
     <!-- ---------- File myjob.txt (editor) ---------- -->
@@ -751,16 +875,116 @@ $('jf-save').addEventListener('click', async () => {
   }
 });
 
+// ---------------------------------------------------------------- Informasi Shopee
+async function loadShopee() {
+  let r;
+  try { r = await fetch('/api/shopee/info'); } catch { return; }
+  if (r.status === 401) { showLogin(); return; }
+  if (!r.ok) return;
+  const d = await r.json();
+  const f = d.state_file || {};
+  $('sh-meta').textContent = f.exists
+    ? `${f.path} · ${fmt(f.size)} byte · diubah ${fmtTime(f.mtime)}`
+    : (d.note || `File state tidak ditemukan: ${f.path}`);
+
+  const filled = (d.slots || []).filter(s => s.posted).length;
+  $('sh-c-queue').textContent = fmt((d.queue || []).length);
+  $('sh-c-posted').textContent = fmt((d.posts || []).length);
+  $('sh-c-slots').textContent = `${filled}/24`;
+
+  $('sh-slots').innerHTML = (d.slots || []).map(s => `
+    <div class="slot ${s.posted ? 'ok' : ''}">
+      <b>${esc(s.time)}</b>
+      <small>${s.posted ? '✓ ' + esc((s.item && (s.item.label || s.item.url)) || 'terpost') : 'menunggu'}</small>
+    </div>`).join('');
+
+  $('sh-queue-empty').classList.toggle('hidden', (d.queue || []).length > 0);
+  $('sh-queue').innerHTML = (d.queue || []).map((q, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td>${esc(q.label || q.url || '—')}</td>
+      <td>${q.url ? `<a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.url)}</a>` : '—'}</td>
+      <td>${esc(q.time || q.date || '—')}</td>
+    </tr>`).join('');
+
+  $('sh-posts-empty').classList.toggle('hidden', (d.posts || []).length > 0);
+  $('sh-posts').innerHTML = (d.posts || []).map(p => `
+    <tr>
+      <td>${esc(p.date || '—')}</td>
+      <td>${esc(p.time || '—')}</td>
+      <td>${esc(p.label || p.url || '—')}</td>
+      <td>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a>` : '—'}</td>
+    </tr>`).join('');
+
+  $('sh-raw').textContent = d.raw != null
+    ? JSON.stringify(d.raw, null, 2)
+    : (d.note || '(tidak ada data)');
+}
+$('sh-refresh').addEventListener('click', loadShopee);
+
+// ---------------------------------------------------------------- PR.Social
+async function loadPrSocial() {
+  let r;
+  try { r = await fetch('/api/prsocial/history'); } catch { return; }
+  if (r.status === 401) { showLogin(); return; }
+  if (!r.ok) return;
+  const d = await r.json();
+  const s = d.summary || {};
+  $('prs-total-follow').textContent = fmt(s.total_follow || 0);
+  $('prs-total-runs').textContent = fmt(s.total_events || 0);
+  $('prs-sukses').textContent = fmt(s.sukses || 0);
+  $('prs-gagal').textContent = fmt(s.gagal || 0);
+  $('prs-schedule').textContent = (d.schedule || []).join(', ') || '—';
+  $('prs-services').innerHTML = (d.services || []).map(x =>
+    `<div style="margin-bottom:6px"><code>${esc(x.unit)}</code> ${svcPill(x.status)}</div>`).join('') || '—';
+
+  $('prs-empty').classList.toggle('hidden', (d.events || []).length > 0);
+  $('prs-events').innerHTML = (d.events || []).map(e => `
+    <tr>
+      <td>${e.ts ? fmtTime(e.ts) : esc(e.time_str || '—')}</td>
+      <td><span class="pill ${e.source === 'timer' ? 'run' : 'mut'}">${e.source === 'timer' ? 'timer' : 'panel'}</span></td>
+      <td>${e.count != null ? fmt(e.count) + ' akun' : '—'}</td>
+      <td><span class="pill ${e.status === 'done' ? 'ok' : e.status === 'running' ? 'run' : 'bad'}">${esc(e.status || '—')}</span></td>
+      <td><details><summary>detail</summary><pre class="out">${esc(e.text || '')}</pre></details></td>
+    </tr>`).join('');
+}
+$('prs-refresh').addEventListener('click', loadPrSocial);
+
+// ---------------------------------------------------------------- Browser (noVNC)
+let vncUrl = '';
+async function initVnc() {
+  if (!vncUrl) {
+    try {
+      const r = await fetch('/api/config');
+      if (r.ok) vncUrl = (await r.json()).vnc_url || '';
+    } catch {}
+  }
+  const frame = $('vnc-frame');
+  if (vncUrl && frame.dataset.src !== vncUrl) {
+    frame.dataset.src = vncUrl;
+    frame.src = vncUrl;
+    $('vnc-note-url').textContent = vncUrl;
+    $('vnc-open').onclick = () => window.open(vncUrl, '_blank', 'noopener');
+  }
+}
+$('vnc-reload').addEventListener('click', () => {
+  const frame = $('vnc-frame');
+  if (frame.src) frame.src = frame.src;
+});
+
 // ---------------------------------------------------------------- Tabs
 function showTab(name) {
   document.querySelectorAll('.tab').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === name));
-  ['overview','jobs','jobfile','terminal','models','api'].forEach(x =>
+  ['overview','jobs','shopee','prsocial','vnc','jobfile','terminal','models','api'].forEach(x =>
     $('tab-' + x).classList.toggle('hidden', x !== name));
   if (name === 'terminal') initTerm();
   if (name === 'api') loadKeys();
   if (name === 'jobs') { currentJob = null; $('job-detail-view').classList.add('hidden'); $('jobs-list-view').classList.remove('hidden'); stopJobPolling(); loadJobs(); }
   if (name === 'jobfile') loadJobfile();
+  if (name === 'shopee') loadShopee();
+  if (name === 'prsocial') loadPrSocial();
+  if (name === 'vnc') initVnc();
 }
 document.querySelectorAll('.tab').forEach(t =>
   t.addEventListener('click', () => showTab(t.dataset.tab)));

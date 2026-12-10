@@ -20,6 +20,9 @@ Endpoint:
   GET  /api/jobfile             -> isi + meta file myjob.txt
   PUT  /api/jobfile             -> simpan edit myjob.txt (otomatis backup .bak)
   GET  /api/jobfile/download    -> unduh myjob.txt mentah
+  GET  /api/config              -> konfigurasi UI (URL noVNC)
+  GET  /api/shopee/info         -> antrian + jadwal 24 slot post + posting-an Shopee (state file)
+  GET  /api/prsocial/history    -> pekerjaan PR.Social yang sudah dikerjakan (run panel + log timer)
   GET  /v1/models               -> OpenAI-compatible (butuh API key)
   POST /v1/chat/completions     -> proxy ke Ollama + pencatatan/pembatasan token
   WS   /ws/terminal             -> terminal bash di browser (butuh sesi admin)
@@ -42,6 +45,7 @@ import struct
 import subprocess
 import termios
 import time
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -86,7 +90,7 @@ ZEROCLAW_UNIT = os.getenv("ZEROCLAW_UNIT", "zeroclaw")
 COOKIE_NAME = "den_session"
 SESSION_TTL = 7 * 24 * 3600  # 7 hari
 KEY_PREFIX = "sk-den-"
-PANEL_VERSION = "1.4.0"
+PANEL_VERSION = "1.5.0"
 
 # File jobdesk (myjob.txt) — bisa diarahkan lewat env JOB_FILE
 # (path relatif diartikan relatif terhadap folder repo)
@@ -97,6 +101,16 @@ JOB_FILE_PATH = (
 )
 JOB_RUN_TIMEOUT = int(os.getenv("JOB_RUN_TIMEOUT", "900"))  # detik maks 1 run
 JOB_OUTPUT_CAP = 64 * 1024  # output run yang disimpan (byte)
+
+# Sumber data menu Informasi Shopee & Browser noVNC (override via .env)
+SHOPEE_STATE_PATH = Path(
+    os.getenv("SHOPEE_STATE_FILE") or "/home/vo/virtual-office-data/shopee-share-state.json"
+)
+SHOPEE_JADWAL_PATH = Path(
+    os.getenv("SHOPEE_JADWAL_FILE") or "/home/vo/star-office-ui/jadwal_shopee.txt"
+)
+VNC_URL = os.getenv("VNC_URL") or "https://browser.denrin.net/vnc.html"
+SHOPEE_SLOTS = [f"{h:02d}:30" for h in range(24)]  # 24 slot post tiap jam :30 WIB
 
 # Registry eksekusi per jobdesk. Path script bisa dioverride per job lewat env
 # JOB1_SCRIPT / JOB2_SCRIPT / JOB3_SCRIPT (berguna untuk pengujian / pindah lokasi).
@@ -1485,6 +1499,219 @@ async def download_jobfile(request: Request) -> Response:
 
 
 # --------------------------------------------------------------------------
+# Informasi Shopee & PR.Social & konfigurasi UI
+# --------------------------------------------------------------------------
+_QUEUE_KEYS = ("preparedLinks", "prepared_links", "links", "queue", "antrean", "pendingLinks")
+_POST_KEYS = ("posts", "posted", "history", "done", "published")
+_FOLLOW_RE = re.compile(r"(\d+)\s*akun", re.I)
+_JOURNAL_ISO_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T[0-9:+\-]+)")
+_JOURNAL_LINE_RE = re.compile(r"^\S+\s+\S+\s+\S+:\s*(.*)$")
+
+
+def _file_meta(path: Path) -> dict:
+    if not path.exists():
+        return {"path": str(path), "exists": False, "size": 0, "mtime": 0}
+    st = path.stat()
+    return {"path": str(path), "exists": True, "size": st.st_size, "mtime": int(st.st_mtime)}
+
+
+def _iso_to_ts(s: str) -> int | None:
+    try:
+        return int(datetime.fromisoformat(s).timestamp())
+    except Exception:
+        try:
+            return int(datetime.fromisoformat(s[:19]).timestamp())
+        except Exception:
+            return None
+
+
+def _norm_shopee_item(it, date: str = "") -> dict | None:
+    if isinstance(it, str):
+        s = it.strip()
+        return {
+            "label": s if not s.startswith("http") else "",
+            "url": s if s.startswith("http") else "",
+            "time": "", "date": date,
+        }
+    if isinstance(it, dict):
+        def pick(*keys):
+            for k in keys:
+                v = it.get(k)
+                if v not in (None, ""):
+                    return str(v)
+            return ""
+        return {
+            "label": pick("name", "title", "product", "nama", "produk", "label", "productName", "product_name"),
+            "url": pick("url", "link", "href", "affiliate", "affiliateUrl", "affiliate_url"),
+            "time": pick("time", "jam", "slot", "jadwal", "waktu", "at", "postedAt", "posted_at", "timestamp"),
+            "date": date or pick("date", "tanggal", "day"),
+        }
+    return None
+
+
+def _collect_shopee(data: dict, keys: tuple) -> list[dict]:
+    """Kumpulkan item (antrian/post) dari berbagai bentuk umum state JSON."""
+    out: list[dict] = []
+    for k in keys:
+        v = data.get(k)
+        if isinstance(v, list):
+            for i in v:
+                n = _norm_shopee_item(i)
+                if n:
+                    out.append(n)
+        elif isinstance(v, dict):  # mis. {"2026-12-10": [...]} per tanggal
+            for dk, dv in v.items():
+                if isinstance(dv, list):
+                    for i in dv:
+                        n = _norm_shopee_item(i, str(dk))
+                        if n:
+                            out.append(n)
+                else:
+                    n = _norm_shopee_item(dv, str(dk))
+                    if n:
+                        out.append(n)
+        if out:
+            break
+    return out
+
+
+async def get_config(request: Request) -> JSONResponse:
+    require_auth(request)
+    return JSONResponse({"vnc_url": VNC_URL})
+
+
+async def shopee_info(request: Request) -> JSONResponse:
+    require_auth(request)
+    state_meta = _file_meta(SHOPEE_STATE_PATH)
+    raw = None
+    queue: list[dict] = []
+    posts: list[dict] = []
+    note = ""
+    if state_meta["exists"]:
+        try:
+            raw = json.loads(SHOPEE_STATE_PATH.read_text(encoding="utf-8", errors="ignore"))
+        except Exception as e:
+            note = f"File state bukan JSON valid: {e}"
+        if isinstance(raw, dict):
+            queue = _collect_shopee(raw, _QUEUE_KEYS)
+            posts = _collect_shopee(raw, _POST_KEYS)
+        elif isinstance(raw, list):
+            queue = [n for n in (_norm_shopee_item(i) for i in raw) if n]
+    else:
+        note = (
+            f"File state belum ada di {SHOPEE_STATE_PATH} "
+            f"(set SHOPEE_STATE_FILE di .env bila lokasinya beda)"
+        )
+
+    # jadwal 24 slot :30 — cocokkan dengan waktu posting yang tercatat
+    # (post terbaru menang untuk slot yang sama)
+    posted_by_slot: dict[str, dict] = {}
+    for p in posts:
+        t = p.get("time", "")
+        for s in SHOPEE_SLOTS:
+            if s in t:
+                posted_by_slot[s] = p
+                break
+    slots = [{"time": s, "posted": s in posted_by_slot, "item": posted_by_slot.get(s)} for s in SHOPEE_SLOTS]
+
+    jadwal_meta = _file_meta(SHOPEE_JADWAL_PATH)
+    jadwal_text = ""
+    if jadwal_meta["exists"]:
+        try:
+            jadwal_text = SHOPEE_JADWAL_PATH.read_text(encoding="utf-8", errors="ignore")[:65536]
+        except Exception:
+            pass
+
+    return JSONResponse({
+        "state_file": state_meta,
+        "jadwal_file": {**jadwal_meta, "content": jadwal_text},
+        "prepare_time": "00:01",
+        "queue": queue,
+        "posts": posts,
+        "slots": slots,
+        "note": note,
+        "raw": raw,
+    })
+
+
+def _parse_follow_count(text: str) -> int | None:
+    m = _FOLLOW_RE.search(text or "")
+    return int(m.group(1)) if m else None
+
+
+async def prsocial_history(request: Request) -> JSONResponse:
+    """Daftar pekerjaan PR.Social yang sudah dikerjakan:
+    run manual dari panel (job_runs) + log timer harian (journalctl)."""
+    require_auth(request)
+    events: list[dict] = []
+
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM job_runs WHERE job_id = 'job-2' ORDER BY id DESC LIMIT 100"
+        ).fetchall()
+    for r in rows:
+        r = dict(r)
+        out = (r.get("output") or "").strip()
+        lines = out.splitlines()
+        events.append({
+            "ts": r.get("started_at"),
+            "time_str": "",
+            "source": "panel",
+            "status": r.get("status"),
+            "count": _parse_follow_count(out),
+            "text": (lines[-1][:300] if lines else r.get("command", "")),
+        })
+
+    for unit in JOB_REGISTRY["job-2"]["services"]:
+        if not unit.endswith(".service"):
+            continue
+        try:
+            jr = await asyncio.to_thread(
+                subprocess.run,
+                ["journalctl", "--user", "-u", unit, "-n", "150", "--no-pager", "-o", "short-iso"],
+                capture_output=True, text=True, timeout=10,
+            )
+            lines = (jr.stdout or "").splitlines()
+        except Exception:
+            lines = []
+        for ln in lines:
+            if not (_FOLLOW_RE.search(ln) or re.search(r"selesai|follow", ln, re.I)):
+                continue
+            time_str = ""
+            ts = None
+            m = _JOURNAL_ISO_RE.match(ln)
+            if m:
+                time_str = m.group(1)
+                ts = _iso_to_ts(time_str)
+            msg = ln
+            lm = _JOURNAL_LINE_RE.match(ln)
+            if lm:
+                msg = lm.group(1)
+            events.append({
+                "ts": ts, "time_str": time_str, "source": "timer",
+                "status": "done", "count": _parse_follow_count(ln),
+                "text": msg[:300],
+            })
+
+    events.sort(key=lambda e: e.get("ts") or 0, reverse=True)
+    parsed = parse_jobfile(_read_jobfile())
+    job2 = next((j for j in parsed["jobs"] if j["id"] == "job-2"), None)
+    st = _job_status("job-2", _registry_for("job-2"))
+    return JSONResponse({
+        "summary": {
+            "total_events": len(events),
+            "total_follow": sum(e.get("count") or 0 for e in events),
+            "sukses": sum(1 for e in events if e.get("status") == "done"),
+            "gagal": sum(1 for e in events if e.get("status") == "failed"),
+            "berjalan": sum(1 for e in events if e.get("status") == "running"),
+        },
+        "schedule": (job2 or {}).get("schedules", []),
+        "services": st.get("services", []),
+        "events": events[:200],
+    })
+
+
+# --------------------------------------------------------------------------
 # Aplikasi
 # --------------------------------------------------------------------------
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
@@ -1513,6 +1740,9 @@ app = Starlette(
         Route("/api/jobfile", get_jobfile),
         Route("/api/jobfile", save_jobfile, methods=["PUT"]),
         Route("/api/jobfile/download", download_jobfile),
+        Route("/api/config", get_config),
+        Route("/api/shopee/info", shopee_info),
+        Route("/api/prsocial/history", prsocial_history),
         Route("/v1/models", v1_models),
         Route("/v1/chat/completions", v1_chat, methods=["POST"]),
         WebSocketRoute("/ws/terminal", ws_terminal),
