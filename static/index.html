@@ -117,7 +117,7 @@ details summary{cursor:pointer;color:#2563eb;font-size:12.5px}
 body.vnc-on{overflow:hidden}
 body.vnc-on .wrap{margin:10px auto 0;padding:0 10px}
 .vnc-box{position:relative;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;background:#0b1220}
-#vnc-frame{width:100%;height:calc(100vh - 78px);min-height:300px;border:0;background:#0b1220;display:block}
+#vnc-frame{width:100%;height:calc(100vh - 78px);min-height:300px;border:0;background:#0b1220;display:block;overflow:hidden}
 .vnc-ovl{position:absolute;top:10px;right:10px;display:flex;gap:8px;z-index:5;opacity:.92}
 /* ---- Panduan langkah ---- */
 ol.steps{margin:12px 0 0 20px;padding:0}
@@ -1065,6 +1065,19 @@ $('prs-tabs-refresh').addEventListener('click', loadPrTabs);
 
 // ---------------------------------------------------------------- Browser (noVNC)
 let vncUrl = '';
+
+// resize=scale = Local Scaling noVNC -> remote screen di-scale pas mengisi
+// iframe, sehingga TIDAK ada scrollbar vertikal/horizontal di dalam iframe.
+function vncScaledUrl(url) {
+  try {
+    const u = new URL(url);
+    if (!u.searchParams.has('resize')) u.searchParams.set('resize', 'scale');
+    return u.toString();
+  } catch {
+    return url + (url.includes('?') ? '&' : '?') + 'resize=scale';
+  }
+}
+
 async function initVnc() {
   if (!vncUrl) {
     try {
@@ -1073,9 +1086,10 @@ async function initVnc() {
     } catch {}
   }
   const frame = $('vnc-frame');
-  if (vncUrl && frame.dataset.src !== vncUrl) {
-    frame.dataset.src = vncUrl;
-    frame.src = vncUrl;
+  const src = vncScaledUrl(vncUrl);
+  if (vncUrl && frame.dataset.src !== src) {
+    frame.dataset.src = src;
+    frame.src = src;
     $('vnc-open').onclick = () => window.open(vncUrl, '_blank', 'noopener');
   }
 }
@@ -1254,6 +1268,17 @@ $('logout-btn').addEventListener('click', doLogout);
 // ---------------------------------------------------------------- Boot
 loadOverview();
 // Polling realtime: overview (core CPU, GPU, token) tiap 2 detik;
+// daftar API key ikut menyegarkan saat tab API aktif.
+setInterval(() => {
+  if ($('app-view').classList.contains('hidden')) return;
+  loadOverview();
+  if (!$('tab-api').classList.contains('hidden')) loadKeys();
+  if (!$('tab-jobs').classList.contains('hidden') && !$('jobs-list-view').classList.contains('hidden')) loadJobs();
+}, 2000);
+</script>
+</body>
+</html>
+altime: overview (core CPU, GPU, token) tiap 2 detik;
 // daftar API key ikut menyegarkan saat tab API aktif.
 setInterval(() => {
   if ($('app-view').classList.contains('hidden')) return;
