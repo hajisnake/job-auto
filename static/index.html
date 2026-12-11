@@ -113,11 +113,12 @@ select{padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13p
 .mini .n{font-size:24px;font-weight:700;color:#111827}
 .mini .t{font-size:12px;color:#6b7280;margin-top:2px}
 details summary{cursor:pointer;color:#2563eb;font-size:12.5px}
-/* ---- VNC full-page tanpa scrollbar ---- */
+/* ---- VNC full-page tanpa scrollbar (di dalam iframe) ---- */
 body.vnc-on{overflow:hidden}
-.vnc-box{border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#0b1220}
-#vnc-frame{width:100%;height:calc(100vh - 210px);min-height:300px;border:0;background:#0b1220;display:block}
-#tab-vnc .header{margin-bottom:10px}
+body.vnc-on .wrap{margin:10px auto 0;padding:0 10px}
+.vnc-box{position:relative;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;background:#0b1220}
+#vnc-frame{width:100%;height:calc(100vh - 78px);min-height:300px;border:0;background:#0b1220;display:block}
+.vnc-ovl{position:absolute;top:10px;right:10px;display:flex;gap:8px;z-index:5;opacity:.92}
 /* ---- Panduan langkah ---- */
 ol.steps{margin:12px 0 0 20px;padding:0}
 ol.steps li{margin-bottom:12px;font-size:13px;line-height:1.55}
@@ -408,18 +409,12 @@ ol.steps li:last-child{margin-bottom:0}
 
     <!-- ---------- Browser (noVNC) ---------- -->
     <div id="tab-vnc" class="hidden">
-      <div class="header">
-        <div>
-          <h1 class="title">Browser CDP (noVNC)</h1>
-          <div class="status">Viewer <code>vo-agent-browser</code> — <span id="vnc-note-url">https://browser.denrin.net/vnc.html</span> · jika blank, situs menolak di-embed: pakai <b>Buka di tab baru</b></div>
-        </div>
-        <div class="form-row">
-          <button id="vnc-reload" class="btn sec">↻ Muat ulang</button>
-          <button id="vnc-open" class="btn">↗ Buka di tab baru</button>
-        </div>
-      </div>
       <div class="vnc-box">
-        <iframe id="vnc-frame" title="noVNC browser viewer" allow="clipboard-read; clipboard-write"></iframe>
+        <div class="vnc-ovl">
+          <button id="vnc-reload" class="btn sec" title="Muat ulang viewer">↻ Muat ulang</button>
+          <button id="vnc-open" class="btn" title="Jika area blank: situs menolak di-embed — buka di tab baru">↗ Buka di tab baru</button>
+        </div>
+        <iframe id="vnc-frame" title="noVNC browser viewer" scrolling="no" allow="clipboard-read; clipboard-write"></iframe>
       </div>
     </div>
 
@@ -1081,7 +1076,6 @@ async function initVnc() {
   if (vncUrl && frame.dataset.src !== vncUrl) {
     frame.dataset.src = vncUrl;
     frame.src = vncUrl;
-    $('vnc-note-url').textContent = vncUrl;
     $('vnc-open').onclick = () => window.open(vncUrl, '_blank', 'noopener');
   }
 }
