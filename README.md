@@ -102,9 +102,11 @@ per pekerjaan. Jumlah follow diparse dari teks output (`<N> akun`).
 
 Menampilkan `https://browser.denrin.net/vnc.html` dalam iframe **full halaman
 ke bawah, pas di viewport tanpa scrollbar** (tinggi iframe dihitung otomatis
-dan menyesuaikan saat resize; override env `VNC_URL`), plus tombol
-**Buka di tab baru** bila situs menolak di-embed. Untuk login
-Facebook/Shopee/Refika/pr.social di browser CDP (`vo-agent-browser`).
+dan menyesuaikan saat resize; override env `VNC_URL`). Viewer otomatis memakai
+parameter **`?resize=scale`** (Local Scaling noVNC) sehingga remote screen
+di-scale pas mengisi iframe — tanpa scrollbar vertikal/horizontal di dalam
+iframe. Tombol **Buka di tab baru** memakai URL asli (tanpa `resize=scale`).
+Untuk login Facebook/Shopee/Refika/pr.social di browser CDP (`vo-agent-browser`).
 
 ## Script otomasi: `scripts/pr_social_follows.js`
 
